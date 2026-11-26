@@ -12,12 +12,13 @@ type Zodiac struct {
 }
 
 func NewZodiac(date time.Time) *Zodiac {
+	adjustedYear := date.Year() - getLunarYearOffset(date)
 	return &Zodiac{
 		date:        date,
-		Animal:      getAnimal(date),
-		Element:     getElement(date),
-		Color:       getColor(date),
-		IsMasculine: isMasculine(date),
+		Animal:      getAnimal(adjustedYear),
+		Element:     getElement(adjustedYear),
+		Color:       getColor(adjustedYear),
+		IsMasculine: isMasculine(adjustedYear),
 	}
 }
 
@@ -62,8 +63,8 @@ func mod(a, b int) int {
 
 // IsMasculine calculates the year polarity
 // Even numbers are mascuine, odd are female.
-func isMasculine(date time.Time) bool {
-	if mod(date.Year(), 2) == 0 {
+func isMasculine(year int) bool {
+	if mod(year, 2) == 0 {
 		return true
 	}
 
@@ -83,23 +84,20 @@ func getLunarYearOffset(date time.Time) int {
 	return 3
 }
 
-func getAnimal(date time.Time) string {
-	year := date.Year() - getLunarYearOffset(date)
-	index := mod(year, 12)
+func getAnimal(adjustedYear int) string {
+	index := mod(adjustedYear, 12)
 
 	return animals[index]
 }
 
-func getElement(date time.Time) string {
-	year := date.Year() - getLunarYearOffset(date)
-	index := mod(year, 10) / 2
+func getElement(adjustedYear int) string {
+	index := mod(adjustedYear, 10) / 2
 
 	return elements[index]
 }
 
-func getColor(date time.Time) string {
-	year := date.Year() - getLunarYearOffset(date)
-	index := mod(year, 10)
+func getColor(adjustedYear int) string {
+	index := mod(adjustedYear, 10)
 
 	return colors[index]
 }
