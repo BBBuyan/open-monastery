@@ -75,14 +75,28 @@ func addReadings(db *sql.DB, authApi *gin.RouterGroup) {
 	readingRepository := database.NewReadingRepository(db)
 	readingService := services.NewReadingService(readingRepository)
 	readingHandler := controllers.NewReadingController(readingService)
-	readings := authApi.Group("/monasteries/:id/readings")
-	{
-		readings.GET("",
-			withProblemDetails(middlewares.RequireRole(enums.Monk)),
-			withProblemDetails(readingHandler.GetReadings),
-		)
-		readings.POST("", withProblemDetails(readingHandler.AddReading))
-	}
+	readings := authApi.Group("/readings",
+		withProblemDetails(middlewares.RequireRole(enums.Manager, enums.Monk)))
+	readings.GET("", withProblemDetails(readingHandler.GetReadings))
+	readings.GET("/:readingId", withProblemDetails(readingHandler.GetReading))
+	readings.POST("/:readingId/claim",
+		withProblemDetails(middlewares.RequireRole(enums.Monk)),
+		withProblemDetails(readingHandler.ClaimReading))
+	readings.POST("/:readingId/assign",
+		withProblemDetails(middlewares.RequireRole(enums.Manager)),
+		withProblemDetails(readingHandler.AssignReading))
+
+	authApi.POST("/monasteries/:id/readings", withProblemDetails(readingHandler.AddReading))
+}
+
+func addUsers(db *sql.DB, authApi *gin.RouterGroup) {
+	userRepository := database.NewUserRepository(db)
+	userService := services.NewUserService(userRepository)
+	userHandler := controllers.NewUserController(userService)
+	authApi.GET("/users/me/readings", withProblemDetails(userHandler.GetMyReadings))
+	authApi.GET("/monks",
+		withProblemDetails(middlewares.RequireRole(enums.Manager)),
+		withProblemDetails(userHandler.GetMonks))
 }
 
 func addSwagger(
@@ -122,6 +136,7 @@ func RegisterAPI(
 	addBook(db, api, authApi)
 	addCategory(db, api, authApi)
 	addReadings(db, authApi)
+	addUsers(db, authApi)
 	addMonastery(db, api, authApi)
 
 	addSwagger(r)

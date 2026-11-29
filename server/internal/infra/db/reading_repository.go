@@ -70,10 +70,10 @@ func (r *ReadingRepository) Add(
 func (r *ReadingRepository) Claim(ctx context.Context, monasteryID, readingID, monkID int64) error {
 	result, err := r.db.ExecContext(ctx,
 		`UPDATE reading r
-		JOIN users u ON u.id = ? AND u.monastery_id = r.monastery_id
+		JOIN users u ON u.id = ? AND u.monastery_id = r.monastery_id AND u.user_type = ?
 		SET r.monk_id = u.id, r.status = ?, r.assigned_at = UTC_TIMESTAMP(6)
 		WHERE r.id = ? AND r.monastery_id = ? AND r.monk_id IS NULL AND r.status = ?`,
-		monkID, enums.Scheduled, readingID, monasteryID, enums.Pending,
+		monkID, enums.Monk, enums.Scheduled, readingID, monasteryID, enums.Pending,
 	)
 	if err != nil {
 		return translateWriteError("ClaimReading", err)
@@ -88,8 +88,8 @@ func (r *ReadingRepository) Claim(ctx context.Context, monasteryID, readingID, m
 
 	var member bool
 	err = r.db.QueryRowContext(ctx,
-		`SELECT EXISTS(SELECT 1 FROM users WHERE id = ? AND monastery_id = ?)`,
-		monkID, monasteryID,
+		`SELECT EXISTS(SELECT 1 FROM users WHERE id = ? AND monastery_id = ? AND user_type = ?)`,
+		monkID, monasteryID, enums.Monk,
 	).Scan(&member)
 	if err != nil {
 		return fmt.Errorf("check monk monastery: %w", err)
@@ -120,10 +120,8 @@ func (r *ReadingRepository) Assign(ctx context.Context, monasteryID, readingID, 
 		JOIN users u ON u.id = ? AND u.monastery_id = r.monastery_id AND u.user_type = ?
 		SET r.monk_id = u.id, r.status = ?, r.assigned_at = UTC_TIMESTAMP(6)
 		WHERE r.id = ? AND r.monastery_id = ?
-			AND r.status IN (?, ?)
-			AND (r.status = ? OR r.monk_id IS NULL OR r.monk_id <> u.id)
-	`, monkID, enums.Monk, enums.Scheduled, readingID, monasteryID,
-		enums.Pending, enums.Scheduled, enums.Pending)
+			AND r.status = ? AND r.monk_id IS NULL
+	`, monkID, enums.Monk, enums.Scheduled, readingID, monasteryID, enums.Pending)
 	if err != nil {
 		return translateWriteError("assign reading", err)
 	}
@@ -135,15 +133,13 @@ func (r *ReadingRepository) Assign(ctx context.Context, monasteryID, readingID, 
 		return nil
 	}
 
-	var status enums.ReadingStatus
-	var assignee sql.NullInt64
 	var eligible bool
 	err = r.db.QueryRowContext(ctx, `
-		SELECT r.status, r.monk_id, u.id IS NOT NULL
+		SELECT u.id IS NOT NULL
 		FROM reading r
 		LEFT JOIN users u ON u.id = ? AND u.monastery_id = r.monastery_id AND u.user_type = ?
 		WHERE r.id = ? AND r.monastery_id = ?
-	`, monkID, enums.Monk, readingID, monasteryID).Scan(&status, &assignee, &eligible)
+	`, monkID, enums.Monk, readingID, monasteryID).Scan(&eligible)
 	if errors.Is(err, sql.ErrNoRows) {
 		return apperr.NewNotFound("reading.not_found", nil)
 	}
@@ -153,52 +149,82 @@ func (r *ReadingRepository) Assign(ctx context.Context, monasteryID, readingID, 
 	if !eligible {
 		return apperr.NewNotFound("monk.not_found", nil)
 	}
-	if status == enums.Scheduled && assignee.Valid && assignee.Int64 == monkID {
-		return nil
-	}
 	return apperr.NewConflict("reading.not_assignable", nil)
 }
 
-// GetReadingsByUserId implements [abstractions.ReadingRepository].
-func (r *ReadingRepository) GetReadingsByUserId(
+const readingColumns = "id, book_id, monk_id, customer_id, status, created_at, assigned_at, monastery_id"
+
+func (r *ReadingRepository) GetReadings(
 	ctx context.Context,
-	userID int64,
+	monasteryID int64,
+	pendingOnly bool,
+	filter appmodels.ReadingFilter,
 	opts appmodels.ListOptions,
 ) ([]*models.Reading, error) {
-	query := `
-	SELECT id, book_id, monk_id, customer_id, status, created_at, assigned_at, monastery_id
-	FROM reading
-	WHERE customer_id = ? AND id > ?
-	ORDER BY id
-	LIMIT ?
-	`
-	args := []any{userID, opts.AfterId, opts.Limit + 1}
+	query := "SELECT " + readingColumns + " FROM reading WHERE monastery_id = ? AND id > ?"
+	args := []any{monasteryID, opts.AfterId}
+	if pendingOnly {
+		query += " AND status = ? AND monk_id IS NULL"
+		args = append(args, enums.Pending)
+	}
+	if filter.Status != "" {
+		query += " AND status = ?"
+		args = append(args, filter.Status)
+	}
+	if filter.MonkId != nil {
+		query += " AND monk_id = ?"
+		args = append(args, *filter.MonkId)
+	}
+	query += " ORDER BY id LIMIT ?"
+	args = append(args, opts.Limit+1)
 
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("get readings by customer ID: %w", err)
+		return nil, fmt.Errorf("get monastery readings: %w", err)
 	}
 	defer rows.Close()
 	readings := make([]*models.Reading, 0)
 	for rows.Next() {
-		var found models.Reading
-		if err := rows.Scan(
-			&found.Id,
-			&found.BookId,
-			&found.MonkId,
-			&found.CustomerId,
-			&found.Status,
-			&found.CreatedAt,
-			&found.AssignedAt,
-			&found.MonasteryId,
-		); err != nil {
-			return nil, fmt.Errorf("scan reading: %w", err)
+		reading, err := scanReading(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan monastery reading: %w", err)
 		}
-		readings = append(readings, &found)
+		readings = append(readings, reading)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate readings by customer ID: %w", err)
+		return nil, fmt.Errorf("iterate monastery readings: %w", err)
 	}
-
 	return readings, nil
+}
+
+func (r *ReadingRepository) FindById(ctx context.Context, monasteryID, readingID int64, pendingOnly bool) (*models.Reading, error) {
+	query := "SELECT " + readingColumns + " FROM reading WHERE id = ? AND monastery_id = ?"
+	args := []any{readingID, monasteryID}
+	if pendingOnly {
+		query += " AND status = ? AND monk_id IS NULL"
+		args = append(args, enums.Pending)
+	}
+	reading, err := scanReading(r.db.QueryRowContext(ctx, query, args...))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, apperr.NewNotFound("reading.not_found", nil)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find monastery reading: %w", err)
+	}
+	return reading, nil
+}
+
+func scanReading(row interface{ Scan(...any) error }) (*models.Reading, error) {
+	var reading models.Reading
+	err := row.Scan(
+		&reading.Id,
+		&reading.BookId,
+		&reading.MonkId,
+		&reading.CustomerId,
+		&reading.Status,
+		&reading.CreatedAt,
+		&reading.AssignedAt,
+		&reading.MonasteryId,
+	)
+	return &reading, err
 }
