@@ -16,7 +16,7 @@ type Reading struct {
 	Status enums.ReadingStatus
 	// CreatedAt is the UTC creation time, when recorded.
 	CreatedAt *time.Time
-	// AssignedAt is the UTC time when a monk claimed the reading, when recorded.
+	// AssignedAt is the UTC time when the reading was claimed or assigned, when recorded.
 	AssignedAt *time.Time
 }
 
@@ -37,11 +37,11 @@ func NewReading(
 
 func (r *Reading) AssignToMonk(
 	userId int64,
+	assignedAt time.Time,
 ) error {
 	r.MonkId = &userId
 	r.Status = enums.Scheduled
 
-	now := time.Now().UTC().Truncate(time.Microsecond)
-	r.AssignedAt = &now
+	r.AssignedAt = &assignedAt
 	return nil
 }

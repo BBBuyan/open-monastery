@@ -3,6 +3,7 @@ package services
 import (
 	"context"
 	"slices"
+	"time"
 
 	"example.com/open-monastery/internal/app/abstractions"
 	"example.com/open-monastery/internal/app/apperr"
@@ -66,7 +67,8 @@ func (s *ReadingService) ClaimReading(ctx context.Context, actor appmodels.Actor
 	if readingID <= 0 {
 		return apperr.NewBadRequest("reading.invalid_id", nil)
 	}
-	return s.repo.Claim(ctx, monasteryID, readingID, actor.Id)
+	assignedAt := time.Now().UTC().Truncate(time.Microsecond)
+	return s.repo.Claim(ctx, monasteryID, readingID, actor.Id, assignedAt)
 }
 
 func (s *ReadingService) AssignReading(ctx context.Context, actor appmodels.Actor, readingID, monkID int64) error {
@@ -77,7 +79,8 @@ func (s *ReadingService) AssignReading(ctx context.Context, actor appmodels.Acto
 	if readingID <= 0 || monkID <= 0 {
 		return apperr.NewBadRequest("reading.invalid_assignment", nil)
 	}
-	return s.repo.Assign(ctx, monasteryID, readingID, monkID)
+	assignedAt := time.Now().UTC().Truncate(time.Microsecond)
+	return s.repo.Assign(ctx, monasteryID, readingID, monkID, assignedAt)
 }
 
 func readingPage(readings []*models.Reading, limit int) *appmodels.Paginated[*models.Reading] {

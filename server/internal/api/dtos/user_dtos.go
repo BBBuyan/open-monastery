@@ -12,6 +12,7 @@ type MonkResponse struct {
 	Id        int64  `json:"id"`
 	FirstName string `json:"first_name"`
 	LastName  string `json:"last_name"`
+	Email     string `json:"email"`
 }
 
 func NewMonkResponse(monk *appmodels.MonkSummary) MonkResponse {
@@ -19,6 +20,7 @@ func NewMonkResponse(monk *appmodels.MonkSummary) MonkResponse {
 		Id:        monk.Id,
 		FirstName: monk.FirstName,
 		LastName:  monk.LastName,
+		Email:     monk.Email,
 	}
 }
 

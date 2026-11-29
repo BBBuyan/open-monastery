@@ -1599,6 +1599,9 @@ const docTemplate = `{
         "dtos.MonkResponse": {
             "type": "object",
             "properties": {
+                "email": {
+                    "type": "string"
+                },
                 "first_name": {
                     "type": "string"
                 },
@@ -1719,7 +1722,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "assignedAt": {
-                    "description": "AssignedAt is the UTC time when a monk claimed the reading, when recorded.",
+                    "description": "AssignedAt is the UTC time when the reading was claimed or assigned, when recorded.",
                     "type": "string"
                 },
                 "bookId": {

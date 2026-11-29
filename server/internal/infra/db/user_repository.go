@@ -52,7 +52,7 @@ func (r *UserRepository) GetMonks(
 	monasteryID int64,
 	opts appmodels.ListOptions,
 ) ([]*appmodels.MonkSummary, error) {
-	query := `SELECT id, first_name, last_name FROM users
+	query := `SELECT id, first_name, last_name, email FROM users
 		WHERE monastery_id = ? AND user_type = ? AND id > ?`
 	args := []any{monasteryID, enums.Monk, opts.AfterId}
 	if opts.Search != "" {
@@ -71,7 +71,7 @@ func (r *UserRepository) GetMonks(
 	monks := make([]*appmodels.MonkSummary, 0)
 	for rows.Next() {
 		var monk appmodels.MonkSummary
-		if err := rows.Scan(&monk.Id, &monk.FirstName, &monk.LastName); err != nil {
+		if err := rows.Scan(&monk.Id, &monk.FirstName, &monk.LastName, &monk.Email); err != nil {
 			return nil, fmt.Errorf("scan monk: %w", err)
 		}
 		monks = append(monks, &monk)

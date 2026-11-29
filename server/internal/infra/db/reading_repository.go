@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"example.com/open-monastery/internal/app/abstractions"
 	"example.com/open-monastery/internal/app/apperr"
@@ -67,13 +68,13 @@ func (r *ReadingRepository) Add(
 	return nil
 }
 
-func (r *ReadingRepository) Claim(ctx context.Context, monasteryID, readingID, monkID int64) error {
+func (r *ReadingRepository) Claim(ctx context.Context, monasteryID, readingID, monkID int64, assignedAt time.Time) error {
 	result, err := r.db.ExecContext(ctx,
 		`UPDATE reading r
 		JOIN users u ON u.id = ? AND u.monastery_id = r.monastery_id AND u.user_type = ?
-		SET r.monk_id = u.id, r.status = ?, r.assigned_at = UTC_TIMESTAMP(6)
+		SET r.monk_id = u.id, r.status = ?, r.assigned_at = ?
 		WHERE r.id = ? AND r.monastery_id = ? AND r.monk_id IS NULL AND r.status = ?`,
-		monkID, enums.Monk, enums.Scheduled, readingID, monasteryID, enums.Pending,
+		monkID, enums.Monk, enums.Scheduled, assignedAt, readingID, monasteryID, enums.Pending,
 	)
 	if err != nil {
 		return translateWriteError("ClaimReading", err)
@@ -114,14 +115,14 @@ func (r *ReadingRepository) Claim(ctx context.Context, monasteryID, readingID, m
 	return apperr.NewConflict("reading.not_claimable", nil)
 }
 
-func (r *ReadingRepository) Assign(ctx context.Context, monasteryID, readingID, monkID int64) error {
+func (r *ReadingRepository) Assign(ctx context.Context, monasteryID, readingID, monkID int64, assignedAt time.Time) error {
 	result, err := r.db.ExecContext(ctx, `
 		UPDATE reading r
 		JOIN users u ON u.id = ? AND u.monastery_id = r.monastery_id AND u.user_type = ?
-		SET r.monk_id = u.id, r.status = ?, r.assigned_at = UTC_TIMESTAMP(6)
+		SET r.monk_id = u.id, r.status = ?, r.assigned_at = ?
 		WHERE r.id = ? AND r.monastery_id = ?
 			AND r.status = ? AND r.monk_id IS NULL
-	`, monkID, enums.Monk, enums.Scheduled, readingID, monasteryID, enums.Pending)
+	`, monkID, enums.Monk, enums.Scheduled, assignedAt, readingID, monasteryID, enums.Pending)
 	if err != nil {
 		return translateWriteError("assign reading", err)
 	}
