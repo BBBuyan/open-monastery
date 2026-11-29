@@ -32,6 +32,9 @@ func getTsagaanSarDate(date time.Time) time.Time {
 	return date
 }
 
+var mongolianEpochYear = 1747
+var mongolianEpochMonth = 3
+
 var colors = [5]string{"blue", "red", "yellow", "white", "black"}
 
 var elements = [5]string{"wood", "fire", "earth", "iron", "water"}
@@ -51,7 +54,7 @@ var animals = [12]string{
 	"pig",
 }
 
-// mod simple modulo operation, returns alway positive remainder
+// mod simple modulo operation, returns always positive remainder
 func mod(a, b int) int {
 	remainder := a % b
 	if remainder < 0 {
