@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   ApiError,
-  getReadings,
+  getManagerReadings,
+  getMonkReadings,
   getMonks,
   claimReading,
   assignReading,
@@ -21,7 +22,7 @@ const reading = {
   AssignedAt: null,
 }
 
-test('staff readings normalize backend fields and send filters with opaque cursors', async (t) => {
+test('manager readings use the manager route and preserve opaque cursors without filters', async (t) => {
   let url, headers
   t.mock.method(globalThis, 'fetch', async (path, options) => {
     url = new URL(path, 'http://localhost')
@@ -31,16 +32,14 @@ test('staff readings normalize backend fields and send filters with opaque curso
       pagination: { hasMore: true, nextCursor: 'next/+=' },
     })
   })
-  const page = await getReadings('staff-token', {
-    status: 'pending',
-    monkId: 9,
+  const page = await getManagerReadings('staff-token', {
     cursor: 'previous/+=',
   })
-  assert.equal(url.pathname, '/api/v1/readings')
+  assert.equal(url.pathname, '/api/v1/manager/readings')
   assert.equal(headers.Authorization, 'Bearer staff-token')
   assert.equal(url.searchParams.get('cursor'), 'previous/+=')
-  assert.equal(url.searchParams.get('monk_id'), '9')
-  assert.equal(url.searchParams.get('status'), 'pending')
+  assert.equal(url.searchParams.has('monk_id'), false)
+  assert.equal(url.searchParams.has('status'), false)
   assert.deepEqual(page.data[0], {
     id: 4,
     book_id: 8,
@@ -52,9 +51,37 @@ test('staff readings normalize backend fields and send filters with opaque curso
     assigned_at: undefined,
   })
   await assert.rejects(
-    getReadings('staff-token', { cursor: 'next/+=' }),
+    getManagerReadings('staff-token', { cursor: 'next/+=' }),
     /invalid reading page/,
   )
+})
+
+test('monk route returns both pending and assigned readings with cursor pagination', async (t) => {
+  let url, authorization
+  t.mock.method(globalThis, 'fetch', async (path, options) => {
+    url = new URL(path, 'http://localhost')
+    authorization = options.headers.Authorization
+    return Response.json({
+      data: [
+        reading,
+        {
+          ...reading,
+          Id: 5,
+          MonkId: 7,
+          Status: 'scheduled',
+          AssignedAt: '2026-12-01T11:00:00Z',
+        },
+      ],
+      pagination: { hasMore: false, nextCursor: null },
+    })
+  })
+  const page = await getMonkReadings('monk-token', { cursor: 'opaque/+=' })
+  assert.equal(url.pathname, '/api/v1/monk/readings')
+  assert.equal(authorization, 'Bearer monk-token')
+  assert.equal(url.searchParams.get('cursor'), 'opaque/+=')
+  assert.equal(page.data.length, 2)
+  assert.equal(page.data[1].monk_id, 7)
+  assert.equal(page.data[1].status, 'scheduled')
 })
 
 test('claim and assignment accept 204 responses and preserve conflict status', async (t) => {
@@ -65,10 +92,10 @@ test('claim and assignment accept 204 responses and preserve conflict status', a
   })
   assert.equal(await claimReading(4, 'token'), undefined)
   assert.equal(await assignReading(4, 9, 'token'), undefined)
-  assert.equal(calls[0].path, '/api/v1/readings/4/claim')
+  assert.equal(calls[0].path, '/api/v1/monk/readings/4/claim')
   assert.equal(calls[0].options.method, 'POST')
   assert.equal(calls[0].options.body, undefined)
-  assert.equal(calls[1].path, '/api/v1/readings/4/assign')
+  assert.equal(calls[1].path, '/api/v1/manager/readings/4/assign')
   assert.deepEqual(JSON.parse(calls[1].options.body), { monk_id: 9 })
   assert.ok(
     calls.every((c) => c.options.headers.Authorization === 'Bearer token'),
@@ -98,7 +125,7 @@ test('monk pages preserve email and continuation cursor', async (t) => {
     })
   })
   const page = await getMonks('token', { cursor: 'opaque/+=' })
-  assert.equal(url.pathname, '/api/v1/monks')
+  assert.equal(url.pathname, '/api/v1/manager/monks')
   assert.equal(url.searchParams.get('cursor'), 'opaque/+=')
   assert.deepEqual(page.data, [monk])
 })

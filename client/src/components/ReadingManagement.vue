@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref } from 'vue'
 import {
   ApiError,
   assignReading,
   claimReading,
   getMonks,
-  getReadings,
+  getMonkReadings,
+  getManagerReadings,
   getReadingBookName,
   type Monk,
   type Reading,
-  type ReadingStatus,
 } from '../api'
 import { requestDate, requestStatus } from '../prayer-requests'
 import type { Session } from '../session'
@@ -19,8 +19,6 @@ const props = defineProps<{ session: Session }>()
 const emit = defineEmits<{ sessionExpired: [] }>()
 const manager = computed(() => props.session.role === 'manager')
 const records = ref<(Reading & { book_name: string })[]>([])
-const status = ref<ReadingStatus | ''>('')
-const monkId = ref<number>()
 const loading = ref(false)
 const loaded = ref(false)
 const error = ref('')
@@ -51,6 +49,7 @@ const monkOptions = computed(() =>
 )
 const monkName = (id: number | null) => {
   if (!id) return 'Unassigned'
+  if (!manager.value && id === props.session.userId) return 'You'
   const monk = monks.value.find((m) => m.id === id)
   return monk ? `${monk.first_name} ${monk.last_name}` : `Monk #${id}`
 }
@@ -71,10 +70,9 @@ async function load(append = false) {
   loading.value = true
   error.value = ''
   try {
-    const page = await getReadings(props.session.accessToken, {
+    const fetchReadings = manager.value ? getManagerReadings : getMonkReadings
+    const page = await fetchReadings(props.session.accessToken, {
       cursor: append ? cursor : undefined,
-      status: manager.value ? status.value || undefined : undefined,
-      monkId: manager.value ? monkId.value : undefined,
       signal,
     })
     const next = await Promise.all(
@@ -191,7 +189,6 @@ async function submit(reading: Reading, monk?: number) {
   }
 }
 
-watch([status, monkId], reset)
 void load()
 if (manager.value) void loadMonks()
 onUnmounted(() => {
@@ -212,7 +209,7 @@ onUnmounted(() => {
           {{
             manager
               ? 'Review and assign readings in your monastery.'
-              : 'Claim a pending reading in your monastery.'
+              : 'View readings assigned to you and claim pending readings in your monastery.'
           }}
         </p>
       </div>
@@ -225,28 +222,7 @@ onUnmounted(() => {
       </button>
     </div>
 
-    <div v-if="manager && !forbidden" class="management-filters">
-      <label class="management-status"
-        >Status
-        <select v-model="status" :disabled="!!busyId">
-          <option value="">All statuses</option>
-          <option value="pending">Pending</option>
-          <option value="scheduled">Assigned</option>
-          <option value="cancelled">Cancelled</option>
-          <option value="refunded">Refunded</option>
-        </select>
-      </label>
-      <div class="management-monk-filter">
-        <label id="filter-monk-label">Assigned monk</label>
-        <SelectDropdown
-          id="filter-monk"
-          label-id="filter-monk-label"
-          v-model="monkId"
-          :options="[{ name: 'All monks' }, ...monkOptions]"
-          placeholder="All monks"
-          :disabled="!!busyId"
-        />
-      </div>
+    <div v-if="manager && !forbidden" class="management-monks">
       <button
         v-if="monksMore || monksError || monksLoading"
         class="button secondary"
@@ -293,7 +269,9 @@ onUnmounted(() => {
         <table class="management-table">
           <caption class="visually-hidden">
             {{
-              manager ? 'Monastery readings' : 'Available readings'
+              manager
+                ? 'Monastery readings'
+                : 'Available readings and readings assigned to you'
             }}
           </caption>
           <thead>
@@ -341,7 +319,11 @@ onUnmounted(() => {
                         : 'Claim reading'
                   }}
                 </button>
-                <span v-else>—</span>
+                <span v-else>{{
+                  !manager && r.monk_id === session.userId
+                    ? 'Assigned to you'
+                    : '-'
+                }}</span>
               </td>
             </tr>
           </tbody>
@@ -350,14 +332,14 @@ onUnmounted(() => {
       <div v-else-if="loaded && !error" class="state-panel">
         <h2>
           {{
-            manager ? 'No matching readings' : 'No readings waiting for a monk'
+            manager ? 'No readings yet' : 'No available or assigned readings'
           }}
         </h2>
         <p>
           {{
             manager
-              ? 'Try another filter or refresh later.'
-              : 'Refresh later to check for new requests.'
+              ? 'Refresh later to check for new requests.'
+              : 'There are no pending readings to claim or readings assigned to you. Refresh later to check again.'
           }}
         </p>
       </div>
@@ -439,30 +421,12 @@ onUnmounted(() => {
 .management-page {
   width: 100%;
 }
-.management-filters {
+.management-monks {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: 1rem;
   margin: 1.5rem 0;
-}
-.management-status,
-.management-monk-filter {
-  display: grid;
-  gap: 0.5rem;
-  min-width: 180px;
-}
-.management-monk-filter {
-  flex: 1;
-  max-width: 420px;
-}
-.management-status select {
-  font: inherit;
-  color: inherit;
-  background: var(--surface, Canvas);
-  border: 1px solid currentColor;
-  border-radius: 0.6rem;
-  padding: 0.8rem;
 }
 .management-table-wrap {
   width: 100%;

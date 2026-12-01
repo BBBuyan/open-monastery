@@ -418,21 +418,31 @@ function readingPage(
   }
 }
 
-export async function getReadings(
+type ReadingListOptions = { cursor?: string; signal?: AbortSignal }
+
+export function getMonkReadings(
   accessToken: string,
-  options: {
-    cursor?: string
-    status?: ReadingStatus
-    monkId?: number
-    signal?: AbortSignal
-  } = {},
+  options: ReadingListOptions = {},
+) {
+  return getStaffReadings('/monk/readings', accessToken, options)
+}
+
+export function getManagerReadings(
+  accessToken: string,
+  options: ReadingListOptions = {},
+) {
+  return getStaffReadings('/manager/readings', accessToken, options)
+}
+
+async function getStaffReadings(
+  path: '/monk/readings' | '/manager/readings',
+  accessToken: string,
+  options: ReadingListOptions,
 ) {
   const params = new URLSearchParams({ limit: '20' })
   if (options.cursor) params.set('cursor', options.cursor)
-  if (options.status) params.set('status', options.status)
-  if (options.monkId) params.set('monk_id', String(options.monkId))
   return readingPage(
-    await request<Paginated<unknown>>(`/readings?${params}`, {
+    await request<Paginated<unknown>>(`${path}?${params}`, {
       headers: { Authorization: `Bearer ${accessToken}` },
       signal: options.signal,
     }),
@@ -453,7 +463,7 @@ export async function getMonks(
 ) {
   const params = new URLSearchParams({ limit: '20' })
   if (options.cursor) params.set('cursor', options.cursor)
-  const page = await request<Paginated<Monk>>(`/monks?${params}`, {
+  const page = await request<Paginated<Monk>>(`/manager/monks?${params}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
     signal: options.signal,
   })
@@ -487,7 +497,7 @@ export function claimReading(
   readingId: number,
   accessToken: string,
 ): Promise<void> {
-  return request(`/readings/${readingId}/claim`, {
+  return request(`/monk/readings/${readingId}/claim`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}` },
   })
@@ -498,7 +508,7 @@ export function assignReading(
   monkId: number,
   accessToken: string,
 ): Promise<void> {
-  return request(`/readings/${readingId}/assign`, {
+  return request(`/manager/readings/${readingId}/assign`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}` },
     body: JSON.stringify({ monk_id: monkId }),
