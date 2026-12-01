@@ -20,6 +20,11 @@ import { monasteryIdFromHash } from './monasteries'
 const { theme, toggle: toggleTheme } = useTheme()
 const session = ref(readSession())
 const registeredEmail = ref('')
+const returnAfterLogin = ref<string>()
+function checkoutLogin() {
+  returnAfterLogin.value = '#checkout'
+  location.hash = '#login'
+}
 function finishRegistration(email: string) {
   registeredEmail.value = email
   location.hash = '#login'
@@ -28,7 +33,8 @@ function signIn(value: Session) {
   session.value = value
   saveSession(value)
   registeredEmail.value = ''
-  location.hash = '#readings'
+  location.hash = returnAfterLogin.value ?? '#readings'
+  returnAfterLogin.value = undefined
 }
 function clearSession() {
   session.value = null
@@ -273,7 +279,12 @@ onUnmounted(() => window.removeEventListener('hashchange', sync))
         <a class="return-link" href="#readings"
           ><span aria-hidden="true">←</span> Browse monasteries</a
         >
-        <Basket :checkout="active === 'checkout'" />
+        <Basket
+          :checkout="active === 'checkout'"
+          :session="session"
+          @login-requested="checkoutLogin"
+          @session-expired="expireSession"
+        />
       </div>
     </main>
   </div>

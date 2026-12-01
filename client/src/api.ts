@@ -70,6 +70,18 @@ export type Reading = {
   assigned_at?: string
 }
 
+export function createReading(
+  monasteryId: number,
+  bookId: number,
+  accessToken: string,
+) {
+  return request<unknown>(`/monasteries/${monasteryId}/readings`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ book_id: bookId }),
+  })
+}
+
 export async function getUserReadings(
   userId: number,
   accessToken: string,

@@ -312,11 +312,7 @@ onUnmounted(() => {
                   @click="manager ? openAssignment(r) : submit(r)"
                 >
                   {{
-                    busyId === r.id
-                      ? 'Saving…'
-                      : manager
-                        ? 'Assign monk'
-                        : 'Claim reading'
+                    busyId === r.id ? 'Saving…' : manager ? 'Assign' : 'Claim'
                   }}
                 </button>
                 <span v-else>{{
