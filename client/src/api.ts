@@ -1,4 +1,4 @@
-export type UserRole = 'customer' | 'monk'
+export type UserRole = 'customer' | 'monk' | 'manager' | 'admin'
 
 export type User = {
   id: number
@@ -64,6 +64,7 @@ export type Reading = {
   book_id: number
   monk_id: number | null
   customer_id: number
+  monastery_id: number
   status: ReadingStatus | 'unknown'
   created_at?: string
   assigned_at?: string
@@ -78,10 +79,14 @@ export async function getUserReadings(
     throw new Error('Invalid user ID.')
   const params = new URLSearchParams({ limit: '20' })
   if (options.cursor) params.set('cursor', options.cursor)
-  const page = await request<Paginated<Reading>>(`/readings?${params}`, {
-    signal: options.signal,
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
+  const raw = await request<Paginated<unknown>>(
+    `/users/me/readings?${params}`,
+    {
+      signal: options.signal,
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  )
+  const page = readingPage(raw, options.cursor)
   if (
     !Array.isArray(page?.data) ||
     typeof page.pagination?.hasMore !== 'boolean' ||
@@ -169,6 +174,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     throw new ApiError(response.status, message)
   }
 
+  if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
 }
 
@@ -357,37 +363,166 @@ export function createCustomer(
   })
 }
 
-export async function getReadings(): Promise<Reading[]> {
-  const payload = await request<unknown>('/readings')
-  return pickCollection(payload, 'readings').map((value) => {
-    const reading = value as Partial<Reading> & { CreatedAt?: string }
-    return {
-      id: Number(reading.id),
-      book_id: Number(reading.book_id),
-      monk_id: reading.monk_id == null ? null : Number(reading.monk_id),
-      customer_id: Number(reading.customer_id),
-      status: reading.status || 'pending',
-      created_at: reading.created_at || reading.CreatedAt,
-    }
-  })
+function readingPage(
+  page: Paginated<unknown>,
+  previousCursor?: string,
+): Paginated<Reading> {
+  if (
+    !Array.isArray(page?.data) ||
+    typeof page.pagination?.hasMore !== 'boolean' ||
+    !(
+      page.pagination.nextCursor === null ||
+      typeof page.pagination.nextCursor === 'string'
+    ) ||
+    (page.pagination.hasMore &&
+      (!page.data.length ||
+        !page.pagination.nextCursor ||
+        page.pagination.nextCursor === previousCursor))
+  ) {
+    throw new Error('The server returned an invalid reading page.')
+  }
+  return {
+    pagination: page.pagination,
+    data: page.data.map((value) => {
+      const r = value as Record<string, unknown> | null
+      const positiveId = (id: unknown): id is number =>
+        typeof id === 'number' && Number.isSafeInteger(id) && id > 0
+      if (
+        !r ||
+        !positiveId(r.Id) ||
+        !positiveId(r.BookId) ||
+        !positiveId(r.CustomerId) ||
+        !positiveId(r.MonasteryId) ||
+        !(r.MonkId === null || positiveId(r.MonkId)) ||
+        typeof r.Status !== 'string' ||
+        !(r.CreatedAt === null || typeof r.CreatedAt === 'string') ||
+        !(r.AssignedAt === null || typeof r.AssignedAt === 'string')
+      ) {
+        throw new Error('The server returned an invalid reading.')
+      }
+      return {
+        id: r.Id,
+        book_id: r.BookId,
+        customer_id: r.CustomerId,
+        monastery_id: r.MonasteryId,
+        monk_id: r.MonkId,
+        status: (['pending', 'scheduled', 'cancelled', 'refunded'].includes(
+          r.Status,
+        )
+          ? r.Status
+          : 'unknown') as Reading['status'],
+        created_at: r.CreatedAt ?? undefined,
+        assigned_at: r.AssignedAt ?? undefined,
+      }
+    }),
+  }
 }
 
-export function createReading(
-  bookId: number,
-  customerId: number,
-): Promise<Reading> {
-  return request<Reading>('/readings', {
-    method: 'POST',
-    body: JSON.stringify({ book_id: bookId, customer_id: customerId }),
+export async function getReadings(
+  accessToken: string,
+  options: {
+    cursor?: string
+    status?: ReadingStatus
+    monkId?: number
+    signal?: AbortSignal
+  } = {},
+) {
+  const params = new URLSearchParams({ limit: '20' })
+  if (options.cursor) params.set('cursor', options.cursor)
+  if (options.status) params.set('status', options.status)
+  if (options.monkId) params.set('monk_id', String(options.monkId))
+  return readingPage(
+    await request<Paginated<unknown>>(`/readings?${params}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: options.signal,
+    }),
+    options.cursor,
+  )
+}
+
+export type Monk = {
+  id: number
+  first_name: string
+  last_name: string
+  email: string
+}
+
+export async function getMonks(
+  accessToken: string,
+  options: { cursor?: string; signal?: AbortSignal } = {},
+) {
+  const params = new URLSearchParams({ limit: '20' })
+  if (options.cursor) params.set('cursor', options.cursor)
+  const page = await request<Paginated<Monk>>(`/monks?${params}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: options.signal,
   })
+  if (
+    !Array.isArray(page?.data) ||
+    typeof page.pagination?.hasMore !== 'boolean' ||
+    !(
+      page.pagination.nextCursor === null ||
+      typeof page.pagination.nextCursor === 'string'
+    ) ||
+    (page.pagination.hasMore &&
+      (!page.data.length ||
+        !page.pagination.nextCursor ||
+        page.pagination.nextCursor === options.cursor)) ||
+    page.data.some(
+      (m) =>
+        !m ||
+        !Number.isSafeInteger(m.id) ||
+        m.id <= 0 ||
+        typeof m.first_name !== 'string' ||
+        typeof m.last_name !== 'string' ||
+        typeof m.email !== 'string',
+    )
+  ) {
+    throw new Error('The server returned an invalid monk page.')
+  }
+  return page
 }
 
 export function claimReading(
   readingId: number,
-  monkId: number,
-): Promise<Reading> {
-  return request<Reading>(`/readings/${readingId}`, {
-    method: 'PATCH',
-    body: JSON.stringify({ monk_id: monkId, status: 'scheduled' }),
+  accessToken: string,
+): Promise<void> {
+  return request(`/readings/${readingId}/claim`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
   })
+}
+
+export function assignReading(
+  readingId: number,
+  monkId: number,
+  accessToken: string,
+): Promise<void> {
+  return request(`/readings/${readingId}/assign`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ monk_id: monkId }),
+  })
+}
+
+const bookNames = new Map<string, string>()
+export async function getReadingBookName(
+  reading: Reading,
+  signal?: AbortSignal,
+) {
+  const key = `${reading.monastery_id}/${reading.book_id}`
+  if (bookNames.has(key)) return bookNames.get(key)!
+  try {
+    const book = await request<{ Name: string }>(
+      `/monasteries/${reading.monastery_id}/books/${reading.book_id}`,
+      { signal },
+    )
+    if (typeof book.Name === 'string' && book.Name) {
+      bookNames.set(key, book.Name)
+      return book.Name
+    }
+  } catch {
+    /* Keep the reading visible if its book cannot be loaded. */
+  }
+  return `Book #${reading.book_id}`
 }

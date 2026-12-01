@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
-import { ApiError, getUserReadings } from '../api'
+import { ApiError, getUserReadings, getReadingBookName } from '../api'
 import {
   requestDate,
   requestStatus,
@@ -39,35 +39,12 @@ async function load(append = false) {
       signal,
     })
     // A missing catalog entry must never hide an existing prayer request.
-    const names = await Promise.all(
-      [...new Set(page.data.map((item) => item.book_id))].map(async (id) => {
-        try {
-          const base = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(
-            /\/$/,
-            '',
-          )
-          const response = await fetch(`${base}/books/${id}`, {
-            signal,
-            headers: { Accept: 'application/json' },
-          })
-          if (!response.ok) return [id, `Book #${id}`] as const
-          const book = await response.json()
-          return [
-            id,
-            typeof book.name === 'string' && book.name
-              ? book.name
-              : `Book #${id}`,
-          ] as const
-        } catch {
-          return [id, `Book #${id}`] as const
-        }
-      }),
+    const next = await Promise.all(
+      page.data.map(async (item) => ({
+        ...item,
+        book_name: await getReadingBookName(item, signal),
+      })),
     )
-    const lookup = new Map(names)
-    const next = page.data.map((item) => ({
-      ...item,
-      book_name: lookup.get(item.book_id)!,
-    }))
     if (current !== generation || signal.aborted) return
     const existing = new Set(append ? records.value.map((item) => item.id) : [])
     records.value = [
