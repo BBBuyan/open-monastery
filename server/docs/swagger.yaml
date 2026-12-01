@@ -474,6 +474,189 @@ paths:
       summary: Create a category
       tags:
       - categories
+  /manager/monks:
+    get:
+      description: Requires the Manager role and returns monks belonging to the monastery
+        identified by the JWT.
+      parameters:
+      - description: Page size (default 20, capped at 100)
+        in: query
+        name: limit
+        type: integer
+      - description: Next cursor from the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Search by monk name
+        in: query
+        name: q
+        type: string
+      produces:
+      - application/json
+      - application/problem+json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/appmodels.Paginated-dtos_MonkResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+      security:
+      - BearerAuth: []
+      summary: Get a page of monastery monks
+      tags:
+      - manager
+  /manager/readings:
+    get:
+      description: Requires the Manager role. Returns all readings belonging to the
+        JWT monastery.
+      parameters:
+      - description: Page size (default 20, capped at 100)
+        in: query
+        name: limit
+        type: integer
+      - description: Next cursor from the previous page
+        in: query
+        name: cursor
+        type: string
+      produces:
+      - application/json
+      - application/problem+json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/appmodels.Paginated-models_Reading'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+      security:
+      - BearerAuth: []
+      summary: Get a page of readings
+      tags:
+      - manager
+  /manager/readings/{readingId}:
+    get:
+      description: Requires the Manager role. Returns a reading belonging to the JWT
+        monastery. Inaccessible readings return 404.
+      parameters:
+      - description: Reading ID
+        in: path
+        name: readingId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      - application/problem+json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Reading'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+      security:
+      - BearerAuth: []
+      summary: Get a reading
+      tags:
+      - manager
+  /manager/readings/{readingId}/assign:
+    post:
+      consumes:
+      - application/json
+      description: Requires the Manager role. The reading must be pending and unassigned,
+        and the target monk must belong to the JWT monastery.
+      parameters:
+      - description: Reading ID
+        in: path
+        name: readingId
+        required: true
+        type: integer
+      - description: Monk to assign
+        in: body
+        name: assignment
+        required: true
+        schema:
+          $ref: '#/definitions/dtos.AssignReadingRequest'
+      produces:
+      - application/problem+json
+      responses:
+        "204":
+          description: Reading assigned
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+      security:
+      - BearerAuth: []
+      summary: Assign a reading
+      tags:
+      - manager
   /monasteries:
     get:
       parameters:
@@ -903,10 +1086,10 @@ paths:
       summary: Create a reading
       tags:
       - readings
-  /monks:
+  /monk/readings:
     get:
-      description: Requires the Manager role and returns monks belonging to the monastery
-        identified by the JWT.
+      description: Requires the Monk role. Returns pending, unassigned readings and
+        readings assigned to the authenticated monk within their JWT monastery.
       parameters:
       - description: Page size (default 20, capped at 100)
         in: query
@@ -916,65 +1099,6 @@ paths:
         in: query
         name: cursor
         type: string
-      - description: Search by monk name
-        in: query
-        name: q
-        type: string
-      produces:
-      - application/json
-      - application/problem+json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/appmodels.Paginated-dtos_MonkResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/apimodels.ProblemDetails'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/apimodels.ProblemDetails'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/apimodels.ProblemDetails'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/apimodels.ProblemDetails'
-      security:
-      - BearerAuth: []
-      summary: Get a page of monastery monks
-      tags:
-      - monks
-  /readings:
-    get:
-      description: Managers see all readings in their JWT monastery; monks see only
-        pending, unassigned readings there.
-      parameters:
-      - description: Page size (default 20, capped at 100)
-        in: query
-        name: limit
-        type: integer
-      - description: Next cursor from the previous page
-        in: query
-        name: cursor
-        type: string
-      - description: Filter by status
-        enum:
-        - pending
-        - scheduled
-        - cancelled
-        - refunded
-        in: query
-        name: status
-        type: string
-      - description: Filter by assigned monk ID
-        in: query
-        name: monk_id
-        type: integer
       produces:
       - application/json
       - application/problem+json
@@ -1003,11 +1127,12 @@ paths:
       - BearerAuth: []
       summary: Get a page of readings
       tags:
-      - readings
-  /readings/{readingId}:
+      - monk
+  /monk/readings/{readingId}:
     get:
-      description: Managers see any reading in their JWT monastery; monks see only
-        pending, unassigned readings there. Inaccessible readings return 404.
+      description: Requires the Monk role. Returns a pending, unassigned reading or
+        one assigned to the authenticated monk within their JWT monastery. Inaccessible
+        readings return 404.
       parameters:
       - description: Reading ID
         in: path
@@ -1046,60 +1171,8 @@ paths:
       - BearerAuth: []
       summary: Get a reading
       tags:
-      - readings
-  /readings/{readingId}/assign:
-    post:
-      consumes:
-      - application/json
-      description: Requires the Manager role. The reading must be pending and unassigned,
-        and the target monk must belong to the JWT monastery.
-      parameters:
-      - description: Reading ID
-        in: path
-        name: readingId
-        required: true
-        type: integer
-      - description: Monk to assign
-        in: body
-        name: assignment
-        required: true
-        schema:
-          $ref: '#/definitions/dtos.AssignReadingRequest'
-      produces:
-      - application/problem+json
-      responses:
-        "204":
-          description: Reading assigned
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/apimodels.ProblemDetails'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/apimodels.ProblemDetails'
-        "403":
-          description: Forbidden
-          schema:
-            $ref: '#/definitions/apimodels.ProblemDetails'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/apimodels.ProblemDetails'
-        "409":
-          description: Conflict
-          schema:
-            $ref: '#/definitions/apimodels.ProblemDetails'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/apimodels.ProblemDetails'
-      security:
-      - BearerAuth: []
-      summary: Assign a reading
-      tags:
-      - readings
-  /readings/{readingId}/claim:
+      - monk
+  /monk/readings/{readingId}/claim:
     post:
       description: Requires the Monk role and a pending, unassigned reading in the
         JWT monastery. No request body is needed.
@@ -1142,7 +1215,7 @@ paths:
       - BearerAuth: []
       summary: Claim a reading
       tags:
-      - readings
+      - monk
   /users/me/readings:
     get:
       description: Returns readings requested by the authenticated user across monasteries.
