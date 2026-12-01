@@ -4,7 +4,7 @@ import { getUserReadings } from '../src/api.ts'
 import { requestStatus, requestDate } from '../src/prayer-requests.ts'
 
 test('request status does not imply a scheduled date or silently invent pending', () => {
-  assert.equal(requestStatus('scheduled').label, 'Assigned')
+  assert.equal(requestStatus('scheduled').label, 'Scheduled')
   assert.equal(requestStatus('').label, 'Status unavailable')
   assert.equal(requestStatus('completed').label, 'Status unavailable')
   assert.equal(requestDate('0001-01-01T00:00:00Z'), null)
