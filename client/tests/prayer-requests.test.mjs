@@ -4,7 +4,7 @@ import { getUserReadings } from '../src/api.ts'
 import { requestStatus, requestDate } from '../src/prayer-requests.ts'
 
 test('request status does not imply a scheduled date or silently invent pending', () => {
-  assert.equal(requestStatus('scheduled').label, 'Assigned')
+  assert.equal(requestStatus('scheduled').label, 'Scheduled')
   assert.equal(requestStatus('').label, 'Status unavailable')
   assert.equal(requestStatus('completed').label, 'Status unavailable')
   assert.equal(requestDate('0001-01-01T00:00:00Z'), null)
@@ -14,11 +14,14 @@ test('request status does not imply a scheduled date or silently invent pending'
 
 test('user request pages use bearer auth, preserve cursors, and reject other users', async (t) => {
   let reading = {
-    id: 5,
-    book_id: 158,
-    customer_id: 7,
-    monk_id: null,
-    status: '',
+    Id: 5,
+    BookId: 158,
+    CustomerId: 7,
+    MonasteryId: 12,
+    MonkId: null,
+    Status: '',
+    CreatedAt: null,
+    AssignedAt: null,
   }
   let url
   let authorization
@@ -32,10 +35,11 @@ test('user request pages use bearer auth, preserve cursors, and reject other use
   })
   const result = await getUserReadings(7, 'token', { cursor: 'opaque/+=' })
   assert.equal(authorization, 'Bearer token')
+  assert.equal(url.pathname, '/api/v1/users/me/readings')
   assert.equal(url.searchParams.has('user_id'), false)
   assert.equal(url.searchParams.get('cursor'), 'opaque/+=')
   assert.equal(result.data[0].status, 'unknown')
-  reading = { ...reading, customer_id: 8 }
+  reading = { ...reading, CustomerId: 8 }
   await assert.rejects(getUserReadings(7, 'token'), /invalid prayer request/)
   await assert.rejects(getUserReadings(0, 'token'), /Invalid user ID/)
 })

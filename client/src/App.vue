@@ -4,9 +4,15 @@ import Monasteries from './components/Monasteries.vue'
 import Basket from './components/Basket.vue'
 import UserProfile from './components/UserProfile.vue'
 import PrayerRequests from './components/PrayerRequests.vue'
+import ReadingManagement from './components/ReadingManagement.vue'
 import ProfileMenu from './components/ProfileMenu.vue'
 import LoginPage from './components/LoginPage.vue'
-import { readSession, saveSession, type Session } from './session'
+import {
+  canManageReadings,
+  readSession,
+  saveSession,
+  type Session,
+} from './session'
 import { basket } from './basket'
 import { formatPrice } from './money'
 import { useTheme } from './theme'
@@ -14,6 +20,11 @@ import { monasteryIdFromHash } from './monasteries'
 const { theme, toggle: toggleTheme } = useTheme()
 const session = ref(readSession())
 const registeredEmail = ref('')
+const returnAfterLogin = ref<string>()
+function checkoutLogin() {
+  returnAfterLogin.value = '#checkout'
+  location.hash = '#login'
+}
 function finishRegistration(email: string) {
   registeredEmail.value = email
   location.hash = '#login'
@@ -22,7 +33,8 @@ function signIn(value: Session) {
   session.value = value
   saveSession(value)
   registeredEmail.value = ''
-  location.hash = '#readings'
+  location.hash = returnAfterLogin.value ?? '#readings'
+  returnAfterLogin.value = undefined
 }
 function clearSession() {
   session.value = null
@@ -34,13 +46,18 @@ function signOut() {
 }
 function expireSession() {
   clearSession()
-  if (active.value === 'profile' || active.value === 'requests') {
+  if (
+    active.value === 'profile' ||
+    active.value === 'requests' ||
+    active.value === 'management'
+  ) {
     location.hash = '#login'
   }
 }
 
 const { count: basketCount, total: basketTotal, announcement } = basket
 function pageFromHash() {
+  if (location.hash === '#reading-management') return 'management'
   if (location.hash === '#login') return 'login'
   if (location.hash === '#signup') return 'signup'
   if (/^#(?:requests(?:\/\d+)?|profile\/\d+)$/.test(location.hash))
@@ -79,7 +96,9 @@ async function sync() {
     monasteryId.value = requestedMonasteryId
   if (
     !session.value &&
-    (active.value === 'profile' || active.value === 'requests')
+    (active.value === 'profile' ||
+      active.value === 'requests' ||
+      active.value === 'management')
   ) {
     active.value = 'login'
     history.replaceState(null, '', '#login')
@@ -90,7 +109,7 @@ async function sync() {
   document.title =
     active.value === 'home'
       ? 'Open Monastery'
-      : `${active.value === 'login' ? 'Log in' : active.value === 'signup' ? 'Sign up' : active.value === 'requests' ? (requestId.value ? `Prayer request #${requestId.value}` : 'Readings') : active.value === 'profile' ? 'Profile' : active.value === 'basket' ? 'Basket' : 'Checkout'} · Open Monastery`
+      : `${active.value === 'login' ? 'Log in' : active.value === 'signup' ? 'Sign up' : active.value === 'management' ? 'Reading Management' : active.value === 'requests' ? (requestId.value ? `Prayer request #${requestId.value}` : 'My Readings') : active.value === 'profile' ? 'Profile' : active.value === 'basket' ? 'Basket' : 'Checkout'} · Open Monastery`
   await nextTick()
   if (
     active.value === 'home' &&
@@ -172,6 +191,7 @@ onUnmounted(() => window.removeEventListener('hashchange', sync))
             <span class="basket-count">{{ basketCount }}</span>
           </a>
           <ProfileMenu
+            :can-manage="canManageReadings(session)"
             :theme="theme"
             :active="active"
             :logged-in="session !== null"
@@ -232,6 +252,18 @@ onUnmounted(() => window.removeEventListener('hashchange', sync))
       <div v-else-if="active === 'profile' && session" class="catalog-view">
         <UserProfile :email="session.email" />
       </div>
+      <div v-else-if="active === 'management' && session" class="catalog-view">
+        <ReadingManagement
+          v-if="canManageReadings(session)"
+          :session="session"
+          @session-expired="expireSession"
+        />
+        <section v-else class="state-panel">
+          <h1>Reading management is unavailable</h1>
+          <p>A monk or manager account linked to a monastery is required.</p>
+          <a class="button secondary" href="#requests">My Readings</a>
+        </section>
+      </div>
       <div v-else-if="active === 'requests' && session" class="catalog-view">
         <a class="return-link" href="#readings">← Browse monasteries</a>
         <PrayerRequests
@@ -247,7 +279,12 @@ onUnmounted(() => window.removeEventListener('hashchange', sync))
         <a class="return-link" href="#readings"
           ><span aria-hidden="true">←</span> Browse monasteries</a
         >
-        <Basket :checkout="active === 'checkout'" />
+        <Basket
+          :checkout="active === 'checkout'"
+          :session="session"
+          @login-requested="checkoutLogin"
+          @session-expired="expireSession"
+        />
       </div>
     </main>
   </div>

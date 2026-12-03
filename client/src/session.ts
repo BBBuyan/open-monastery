@@ -3,6 +3,8 @@ export type Session = {
   email: string
   userId: number
   expiresAt: number
+  role?: string
+  monasteryId?: number
 }
 
 const storageKey = 'open-monastery-session'
@@ -13,7 +15,7 @@ export function sessionFromToken(accessToken: string, email: string): Session {
   if (!payload) throw new Error('The server returned an invalid session.')
   const claims = JSON.parse(
     atob(payload.replace(/-/g, '+').replace(/_/g, '/')),
-  ) as { sub?: string; exp?: number }
+  ) as { sub?: string; exp?: number; roles?: string; monastery_id?: number }
   const userId = Number(claims.sub)
   const expiresAt = Number(claims.exp) * 1000
   if (
@@ -24,7 +26,23 @@ export function sessionFromToken(accessToken: string, email: string): Session {
   ) {
     throw new Error('The server returned an invalid or expired session.')
   }
-  return { accessToken, email, userId, expiresAt }
+  return {
+    accessToken,
+    email,
+    userId,
+    expiresAt,
+    ...(typeof claims.roles === 'string' ? { role: claims.roles } : {}),
+    ...(Number.isSafeInteger(claims.monastery_id) && claims.monastery_id! > 0
+      ? { monasteryId: claims.monastery_id }
+      : {}),
+  }
+}
+
+export function canManageReadings(session: Session | null) {
+  return (
+    !!session?.monasteryId &&
+    (session.role === 'monk' || session.role === 'manager')
+  )
 }
 
 export function readSession(): Session | null {

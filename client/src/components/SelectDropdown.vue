@@ -19,6 +19,7 @@ const props = defineProps<{
   loading?: boolean
   loadingLabel?: string
   disabled?: boolean
+  teleportTo?: string
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: number | undefined] }>()
 const root = ref<HTMLElement>()
@@ -240,7 +241,7 @@ onUnmounted(() => {
         <path :d="open ? 'm5 12 5-5 5 5' : 'm5 8 5 5 5-5'" />
       </svg>
     </button>
-    <Teleport to="body">
+    <Teleport :to="teleportTo ?? 'body'">
       <ul
         v-if="open"
         :id="`${id}-options`"

@@ -3,7 +3,7 @@ import type { Reading } from './api'
 export const requestStatuses = {
   pending: { label: 'Pending', description: 'Awaiting assignment to a monk.' },
   scheduled: {
-    label: 'Assigned',
+    label: 'Scheduled',
     description: 'A monk has been assigned to your request.',
   },
   cancelled: {

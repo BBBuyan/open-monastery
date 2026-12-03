@@ -4,7 +4,24 @@ import { basket, basketBookKey } from '../basket'
 import { monasteryCatalogLink } from '../monasteries'
 import { formatPrice } from '../money'
 import BasketQuantity from './BasketQuantity.vue'
-defineProps<{ checkout?: boolean }>()
+import type { Session } from '../session'
+import {
+  submittingReadings,
+  submissionError,
+  submittedCount,
+  submitBasket,
+} from '../checkout'
+
+const props = defineProps<{ checkout?: boolean; session: Session | null }>()
+const emit = defineEmits<{ loginRequested: []; sessionExpired: [] }>()
+async function submit() {
+  if (!props.session) {
+    emit('loginRequested')
+    return
+  }
+  const result = await submitBasket(props.session)
+  if (result === 'unauthorized') emit('sessionExpired')
+}
 const { items, count, total, persistent } = basket
 const lines = computed(() =>
   items.value.map((item) => ({
@@ -27,12 +44,27 @@ const lines = computed(() =>
       </h1>
       <p>{{ count }} {{ count === 1 ? 'book' : 'books' }}</p>
     </div>
-    <div v-if="!items.length" class="state-panel">
+    <p v-if="submissionError" class="basket-notice" role="alert">
+      {{ submissionError }}
+    </p>
+    <div
+      v-if="submittedCount && !submittingReadings"
+      class="state-panel"
+      role="status"
+    >
+      <h2>
+        {{ submittedCount }}
+        {{ submittedCount === 1 ? 'reading created' : 'readings created' }}
+      </h2>
+      <p v-if="items.length">The remaining books are still in your basket.</p>
+      <a class="button primary" href="#requests">View My Readings</a>
+    </div>
+    <div v-if="!items.length && !submittedCount" class="state-panel">
       <h2>Your basket is empty</h2>
       <p>Add books to review them here.</p>
       <a class="button primary" href="#readings">Browse monasteries</a>
     </div>
-    <template v-else>
+    <template v-if="items.length">
       <p v-if="!persistent" class="basket-notice" role="status">
         Your basket is saved for this visit only.
       </p>
@@ -60,10 +92,14 @@ const lines = computed(() =>
               <span v-else>Monastery unspecified</span>
             </p>
             <div class="basket-line-actions">
-              <BasketQuantity :book="item.book" />
+              <BasketQuantity
+                :book="item.book"
+                :disabled="submittingReadings"
+              />
               <button
                 type="button"
                 class="remove-book"
+                :disabled="submittingReadings"
                 :aria-label="`Remove ${item.book.name}${item.monastery ? ` from ${item.monastery.name}` : ''} from basket`"
                 @click="basket.remove(item.book.id, item.book.monasteryId)"
               >
@@ -78,9 +114,20 @@ const lines = computed(() =>
             <span>Total</span><strong>{{ formatPrice(total) }}</strong>
           </div>
           <template v-if="checkout">
-            <p class="checkout-notice">
-              Demo checkout. You can review your selection here.
-            </p>
+            <button
+              type="button"
+              class="button primary"
+              :disabled="submittingReadings"
+              @click="submit"
+            >
+              {{
+                submittingReadings
+                  ? 'Submitting readings…'
+                  : session
+                    ? 'Submit readings'
+                    : 'Log in to submit readings'
+              }}
+            </button>
             <a class="basket-secondary-link" href="#readings"
               >Continue browsing</a
             >

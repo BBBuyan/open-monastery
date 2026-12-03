@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 
-defineProps<{ theme: 'light' | 'dark'; active: string; loggedIn: boolean }>()
+defineProps<{
+  theme: 'light' | 'dark'
+  active: string
+  loggedIn: boolean
+  canManage?: boolean
+}>()
 const emit = defineEmits<{ toggleTheme: []; signOut: [] }>()
 const disclosure = ref<HTMLDetailsElement>()
 const trigger = ref<HTMLElement>()
@@ -78,14 +83,17 @@ onUnmounted(() => document.removeEventListener('pointerdown', outside))
           href="#requests"
           :aria-current="active === 'requests' ? 'page' : undefined"
           @click="close"
-          >Readings</a
+          >My Readings</a
+        >
+        <a
+          v-if="canManage"
+          href="#reading-management"
+          :aria-current="active === 'management' ? 'page' : undefined"
+          @click="close"
+          >Reading Management</a
         >
       </nav>
-      <button
-        v-if="loggedIn"
-        type="button"
-        @click="endSession"
-      >
+      <button v-if="loggedIn" type="button" @click="endSession">
         Sign out
       </button>
       <button
