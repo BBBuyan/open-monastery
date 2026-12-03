@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import {
   ApiError,
   assignReading,
@@ -13,7 +13,6 @@ import {
 } from '../api'
 import { requestDate, requestStatus } from '../prayer-requests'
 import type { Session } from '../session'
-import SelectDropdown from './SelectDropdown.vue'
 
 const props = defineProps<{ session: Session }>()
 const emit = defineEmits<{ sessionExpired: [] }>()
@@ -31,6 +30,9 @@ const monksLoading = ref(false)
 const monksError = ref('')
 const monksMore = ref(false)
 const monksLoaded = ref(false)
+const monkQuery = ref('')
+const monkSearchPending = ref(false)
+const knownMonks = ref(new Map<number, Monk>())
 const dialog = ref<HTMLDialogElement>()
 const assigning = ref<Reading>()
 const selectedMonk = ref<number>()
@@ -38,19 +40,15 @@ const assignmentError = ref('')
 let cursor: string | undefined
 let monkCursor: string | undefined
 let controller: AbortController | undefined
-const monkController = new AbortController()
+let monkController: AbortController | undefined
+let monkGeneration = 0
+let monkSearchTimer: ReturnType<typeof setTimeout> | undefined
 let generation = 0
 let disposed = false
-const monkOptions = computed(() =>
-  monks.value.map((m) => ({
-    id: m.id,
-    name: `${m.first_name} ${m.last_name} (${m.email})`,
-  })),
-)
 const monkName = (id: number | null) => {
   if (!id) return 'Unassigned'
   if (!manager.value && id === props.session.userId) return 'You'
-  const monk = monks.value.find((m) => m.id === id)
+  const monk = knownMonks.value.get(id)
   return monk ? `${monk.first_name} ${monk.last_name}` : `Monk #${id}`
 }
 
@@ -116,34 +114,79 @@ function reset() {
 
 async function loadMonks() {
   if (monksLoading.value || disposed) return
+  const current = monkGeneration
+  const request = new AbortController()
+  monkController = request
   monksLoading.value = true
   monksError.value = ''
   try {
     const page = await getMonks(props.session.accessToken, {
       cursor: monkCursor,
-      signal: monkController.signal,
+      query: monkQuery.value,
+      signal: request.signal,
     })
-    if (disposed) return
+    if (disposed || request.signal.aborted || current !== monkGeneration) return
     const existing = new Set(monks.value.map((m) => m.id))
     monks.value.push(...page.data.filter((m) => !existing.has(m.id)))
+    for (const monk of page.data) knownMonks.value.set(monk.id, monk)
     monkCursor = page.pagination.nextCursor ?? undefined
     monksMore.value = page.pagination.hasMore
     monksLoaded.value = true
   } catch (failure) {
-    if (!disposed && !handleAuth(failure))
+    if (
+      !disposed &&
+      !request.signal.aborted &&
+      current === monkGeneration &&
+      !handleAuth(failure)
+    )
       monksError.value = 'Monks could not be loaded. Please try again.'
   } finally {
-    monksLoading.value = false
+    if (current === monkGeneration) monksLoading.value = false
   }
+}
+
+function resetMonks() {
+  clearTimeout(monkSearchTimer)
+  monkGeneration++
+  monkController?.abort()
+  monksLoading.value = false
+  monkSearchPending.value = false
+  monks.value = []
+  monksLoaded.value = false
+  monksMore.value = false
+  monksError.value = ''
+  selectedMonk.value = undefined
+  monkCursor = undefined
+}
+
+watch(
+  monkQuery,
+  () => {
+    resetMonks()
+    if (!assigning.value) return
+    monkSearchPending.value = true
+    monkSearchTimer = setTimeout(() => {
+      monkSearchPending.value = false
+      void loadMonks()
+    }, 250)
+  },
+  { flush: 'sync' },
+)
+
+function closeAssignment() {
+  assigning.value = undefined
+  resetMonks()
 }
 
 async function openAssignment(reading: Reading) {
   assigning.value = reading
+  monkQuery.value = ''
+  resetMonks()
   selectedMonk.value = undefined
   assignmentError.value = ''
   await nextTick()
   dialog.value?.showModal()
-  if (!monksLoaded.value) void loadMonks()
+  void loadMonks()
 }
 
 async function submit(reading: Reading, monk?: number) {
@@ -190,12 +233,11 @@ async function submit(reading: Reading, monk?: number) {
 }
 
 void load()
-if (manager.value) void loadMonks()
 onUnmounted(() => {
   disposed = true
   generation++
   controller?.abort()
-  monkController.abort()
+  resetMonks()
   dialog.value?.close()
 })
 </script>
@@ -220,24 +262,6 @@ onUnmounted(() => {
       >
         {{ loading ? 'Refreshing…' : 'Refresh' }}
       </button>
-    </div>
-
-    <div v-if="manager && !forbidden" class="management-monks">
-      <button
-        v-if="monksMore || monksError || monksLoading"
-        class="button secondary"
-        :disabled="monksLoading || !!busyId"
-        @click="loadMonks"
-      >
-        {{
-          monksLoading
-            ? 'Loading monks…'
-            : monksError
-              ? 'Retry loading monks'
-              : 'Load more monks'
-        }}
-      </button>
-      <p v-if="monksError" role="status">{{ monksError }}</p>
     </div>
 
     <p v-if="notice" role="status" aria-live="polite">{{ notice }}</p>
@@ -354,42 +378,97 @@ onUnmounted(() => {
       ref="dialog"
       class="assignment-dialog"
       aria-labelledby="assign-title"
+      aria-describedby="assign-description"
       @cancel="busyId ? $event.preventDefault() : undefined"
-      @close="assigning = undefined"
+      @close="closeAssignment"
     >
       <form v-if="assigning" @submit.prevent="submit(assigning, selectedMonk)">
         <h2 id="assign-title">Assign reading #{{ assigning.id }}</h2>
-        <p>Select a monk from your monastery.</p>
-        <label id="assignment-monk-label">Monk</label>
-        <div id="assignment-options-root"></div>
-        <SelectDropdown
-          id="assignment-monk"
-          label-id="assignment-monk-label"
-          v-model="selectedMonk"
-          :options="monkOptions"
-          placeholder="Select a monk"
-          :disabled="!!busyId"
-          teleport-to="#assignment-options-root"
-        />
-        <p v-if="monksLoaded && !monks.length && !monksError">
-          No monks are registered in your monastery.
+        <p id="assign-description">
+          <strong lang="mn">{{
+            records.find((r) => r.id === assigning?.id)?.book_name
+          }}</strong>
+          <span class="assignment-hint"
+            >Select a monk from your monastery.</span
+          >
         </p>
-        <p v-if="monksError" role="alert">{{ monksError }}</p>
-        <button
-          v-if="monksMore || monksError || monksLoading"
-          type="button"
-          class="button secondary"
-          :disabled="monksLoading || !!busyId"
-          @click="loadMonks"
+        <label for="monk-search">Search by name</label>
+        <input
+          id="monk-search"
+          v-model="monkQuery"
+          type="search"
+          placeholder="Search monks"
+          autocomplete="off"
+          autofocus
+          :disabled="!!busyId"
+        />
+        <div
+          class="monk-results"
+          :aria-busy="monksLoading || monkSearchPending"
         >
-          {{
-            monksLoading
-              ? 'Loading monks…'
-              : monksError
-                ? 'Try again'
-                : 'Load more monks'
-          }}
-        </button>
+          <fieldset
+            v-if="monks.length"
+            class="monk-choices"
+            :disabled="!!busyId || monkSearchPending"
+          >
+            <legend class="visually-hidden">Choose a monk</legend>
+            <label
+              v-for="monk in monks"
+              :key="monk.id"
+              class="monk-choice"
+              :class="{ 'is-selected': selectedMonk === monk.id }"
+            >
+              <input
+                v-model="selectedMonk"
+                type="radio"
+                name="assigned-monk"
+                :value="monk.id"
+              />
+              <span
+                ><strong>{{ monk.first_name }} {{ monk.last_name }}</strong
+                ><small>{{ monk.email || 'Email unavailable' }}</small></span
+              >
+            </label>
+          </fieldset>
+          <p
+            v-if="monksLoading || monkSearchPending"
+            class="monk-list-state"
+            role="status"
+          >
+            Loading monks…
+          </p>
+          <p
+            v-else-if="monksLoaded && !monks.length && !monksError"
+            class="monk-list-state"
+            role="status"
+          >
+            {{
+              monkQuery.trim()
+                ? 'No monks found. Try another name.'
+                : 'No monks are registered in your monastery.'
+            }}
+          </p>
+          <div v-if="monksError" class="monk-list-state" role="alert">
+            <p>{{ monksError }}</p>
+            <button
+              type="button"
+              class="button secondary"
+              :disabled="monksLoading || !!busyId"
+              @click="loadMonks"
+            >
+              Retry
+            </button>
+          </div>
+          <button
+            v-else-if="monksMore && !monkSearchPending"
+            type="button"
+            class="button secondary monk-load-more"
+            :disabled="monksLoading || !!busyId"
+            @click="loadMonks"
+          >
+            Load more monks
+          </button>
+        </div>
         <p v-if="assignmentError" role="alert">{{ assignmentError }}</p>
         <div class="assignment-actions">
           <button
@@ -403,7 +482,9 @@ onUnmounted(() => {
           <button
             type="submit"
             class="button primary"
-            :disabled="!selectedMonk || !!busyId || loading"
+            :disabled="
+              !selectedMonk || !!busyId || loading || monkSearchPending
+            "
           >
             {{ busyId ? 'Assigning…' : 'Assign monk' }}
           </button>
@@ -416,13 +497,6 @@ onUnmounted(() => {
 <style scoped>
 .management-page {
   width: 100%;
-}
-.management-monks {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 1rem;
-  margin: 1.5rem 0;
 }
 .management-table-wrap {
   width: 100%;
@@ -451,12 +525,17 @@ onUnmounted(() => {
   margin-top: 0.4rem;
 }
 .assignment-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
   color: inherit;
   background: var(--surface, Canvas);
   border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
   border-radius: 1rem;
   padding: 2rem;
-  width: min(480px, calc(100vw - 2rem));
+  width: min(540px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
 }
 .assignment-dialog::backdrop {
   background: rgb(0 0 0 / 0.6);
@@ -469,11 +548,84 @@ onUnmounted(() => {
 .assignment-dialog p {
   margin: 0;
 }
+.assignment-hint {
+  display: block;
+  color: var(--muted);
+}
+.assignment-dialog input[type='search'] {
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  padding: 0.6rem 0.8rem;
+  background: var(--grouped);
+  color: var(--content);
+  font: inherit;
+}
+.monk-results {
+  min-height: 120px;
+  max-height: min(40dvh, 360px);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+.monk-choices {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.monk-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.9rem 1rem;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.monk-choice:last-child {
+  border-bottom: 0;
+}
+.monk-choice:hover,
+.monk-choice.is-selected {
+  background: var(--grouped);
+}
+.monk-choice:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.monk-choice input {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.monk-choice span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.monk-choice strong,
+.monk-choice small {
+  display: block;
+}
+.monk-choice small {
+  color: var(--muted);
+}
+.monk-list-state {
+  padding: 1rem;
+}
+.monk-load-more {
+  margin: 0.75rem;
+}
 .assignment-actions {
   display: flex;
   justify-content: flex-end;
   gap: 0.75rem;
   margin-top: 1rem;
+  position: sticky;
+  bottom: -2rem;
+  background: var(--surface);
+  padding-block: 0.5rem;
 }
 @media (max-width: 700px) {
   .management-table thead {

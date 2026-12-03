@@ -471,10 +471,11 @@ export type Monk = {
 
 export async function getMonks(
   accessToken: string,
-  options: { cursor?: string; signal?: AbortSignal } = {},
+  options: { cursor?: string; query?: string; signal?: AbortSignal } = {},
 ) {
   const params = new URLSearchParams({ limit: '20' })
   if (options.cursor) params.set('cursor', options.cursor)
+  if (options.query?.trim()) params.set('q', options.query.trim())
   const page = await request<Paginated<Monk>>(`/manager/monks?${params}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
     signal: options.signal,

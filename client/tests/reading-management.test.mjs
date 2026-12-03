@@ -124,8 +124,9 @@ test('monk pages preserve email and continuation cursor', async (t) => {
       pagination: { hasMore: false, nextCursor: null },
     })
   })
-  const page = await getMonks('token', { cursor: 'opaque/+=' })
+  const page = await getMonks('token', { cursor: 'opaque/+=', query: ' Ariun ' })
   assert.equal(url.pathname, '/api/v1/manager/monks')
+  assert.equal(url.searchParams.get('q'), 'Ariun')
   assert.equal(url.searchParams.get('cursor'), 'opaque/+=')
   assert.deepEqual(page.data, [monk])
 })
