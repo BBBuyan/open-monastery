@@ -75,14 +75,35 @@ func addReadings(db *sql.DB, authApi *gin.RouterGroup) {
 	readingRepository := database.NewReadingRepository(db)
 	readingService := services.NewReadingService(readingRepository)
 	readingHandler := controllers.NewReadingController(readingService)
-	readings := authApi.Group("/monasteries/:id/readings")
-	{
-		readings.GET("",
-			withProblemDetails(middlewares.RequireRole(enums.Monk)),
-			withProblemDetails(readingHandler.GetReadings),
-		)
-		readings.POST("", withProblemDetails(readingHandler.AddReading))
-	}
+	authApi.POST("/monasteries/:id/readings", withProblemDetails(readingHandler.AddReading))
+}
+
+func addMonk(db *sql.DB, authApi *gin.RouterGroup) {
+	monkService := services.NewMonkService(database.NewMonkRepository(db))
+	monkHandler := controllers.NewMonkController(monkService)
+	monk := authApi.Group("/monk",
+		withProblemDetails(middlewares.RequireRole(enums.Monk)))
+	monk.GET("/readings", withProblemDetails(monkHandler.GetReadings))
+	monk.GET("/readings/:readingId", withProblemDetails(monkHandler.GetReading))
+	monk.POST("/readings/:readingId/claim", withProblemDetails(monkHandler.ClaimReading))
+}
+
+func addManager(db *sql.DB, authApi *gin.RouterGroup) {
+	managerService := services.NewManagerService(database.NewManagerRepository(db))
+	managerHandler := controllers.NewManagerController(managerService)
+	manager := authApi.Group("/manager",
+		withProblemDetails(middlewares.RequireRole(enums.Manager)))
+	manager.GET("/readings", withProblemDetails(managerHandler.GetReadings))
+	manager.GET("/readings/:readingId", withProblemDetails(managerHandler.GetReading))
+	manager.POST("/readings/:readingId/assign", withProblemDetails(managerHandler.AssignReading))
+	manager.GET("/monks", withProblemDetails(managerHandler.GetMonks))
+}
+
+func addUsers(db *sql.DB, authApi *gin.RouterGroup) {
+	userRepository := database.NewUserRepository(db)
+	userService := services.NewUserService(userRepository)
+	userHandler := controllers.NewUserController(userService)
+	authApi.GET("/users/me/readings", withProblemDetails(userHandler.GetMyReadings))
 }
 
 func addSwagger(
@@ -122,6 +143,9 @@ func RegisterAPI(
 	addBook(db, api, authApi)
 	addCategory(db, api, authApi)
 	addReadings(db, authApi)
+	addMonk(db, authApi)
+	addManager(db, authApi)
+	addUsers(db, authApi)
 	addMonastery(db, api, authApi)
 
 	addSwagger(r)

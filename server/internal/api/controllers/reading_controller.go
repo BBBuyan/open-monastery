@@ -5,10 +5,8 @@ import (
 
 	_ "example.com/open-monastery/internal/api/apimodels"
 	"example.com/open-monastery/internal/api/dtos"
-	"example.com/open-monastery/internal/api/helpers"
 	"example.com/open-monastery/internal/api/middlewares"
 	"example.com/open-monastery/internal/app/apperr"
-	_ "example.com/open-monastery/internal/app/appmodels"
 	"example.com/open-monastery/internal/app/services"
 	_ "example.com/open-monastery/internal/domain/models"
 	"github.com/gin-gonic/gin"
@@ -20,44 +18,6 @@ type ReadingController struct {
 
 func NewReadingController(service *services.ReadingService) *ReadingController {
 	return &ReadingController{service: service}
-}
-
-// GetReadings returns a page of the authenticated requester's readings at the specified monastery.
-//
-//	@Summary		Get a page of readings
-//	@Description	Returns readings owned by the authenticated requester at the monastery.
-//	@Security		BearerAuth
-//	@Tags			readings
-//	@Produce		json,application/problem+json
-//	@Param			limit	query		int		false	"Page size (default 20, capped at 100)"
-//	@Param			cursor	query		string	false	"Next cursor from the previous page"
-//	@Param			id		path		int		true	"Monastery ID"
-//	@Success		200		{object}	appmodels.Paginated[models.Reading]
-//	@Failure		400		{object}	apimodels.ProblemDetails
-//	@Failure		401		{object}	apimodels.ProblemDetails
-//	@Failure		500		{object}	apimodels.ProblemDetails
-//	@Router			/monasteries/{id}/readings [get]
-func (h *ReadingController) GetReadings(c *gin.Context) error {
-	var uri dtos.ReadingsURI
-	if err := c.ShouldBindUri(&uri); err != nil {
-		return apperr.NewBadRequest("invalid.uri", err)
-	}
-	actor, err := middlewares.AuthenticatedActor(c)
-	if err != nil {
-		return err
-	}
-	options, err := helpers.ToListOpts(c)
-	if err != nil {
-		return err
-	}
-
-	result, err := h.service.GetReadings(c.Request.Context(), *actor, options)
-	if err != nil {
-		return err
-	}
-
-	c.JSON(http.StatusOK, result)
-	return nil
 }
 
 // AddReading creates a pending reading for the authenticated requester at the specified monastery.

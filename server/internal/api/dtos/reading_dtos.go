@@ -13,6 +13,5 @@ type ReadingsURI struct {
 }
 
 type ReadingURI struct {
-	ReadingsURI
 	ReadingId int64 `uri:"readingId" binding:"required,min=1"`
 }

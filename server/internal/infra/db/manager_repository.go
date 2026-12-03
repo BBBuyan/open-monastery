@@ -1,0 +1,137 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"example.com/open-monastery/internal/app/abstractions"
+	"example.com/open-monastery/internal/app/apperr"
+	"example.com/open-monastery/internal/app/appmodels"
+	"example.com/open-monastery/internal/domain/enums"
+	"example.com/open-monastery/internal/domain/models"
+)
+
+type ManagerRepository struct {
+	db *sql.DB
+}
+
+var _ abstractions.ManagerRepository = (*ManagerRepository)(nil)
+
+func NewManagerRepository(db *sql.DB) *ManagerRepository {
+	return &ManagerRepository{db: db}
+}
+
+func (r *ManagerRepository) GetReadings(
+	ctx context.Context,
+	monasteryID int64,
+	opts appmodels.ListOptions,
+) ([]*models.Reading, error) {
+	query := "SELECT " + readingColumns + ` FROM reading
+		WHERE monastery_id = ? AND id > ? ORDER BY id LIMIT ?`
+
+	rows, err := r.db.QueryContext(ctx, query, monasteryID, opts.AfterId, opts.Limit+1)
+	if err != nil {
+		return nil, fmt.Errorf("get manager readings: %w", err)
+	}
+	defer rows.Close()
+	readings := make([]*models.Reading, 0)
+	for rows.Next() {
+		reading, err := scanReading(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan manager reading: %w", err)
+		}
+		readings = append(readings, reading)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate manager readings: %w", err)
+	}
+	return readings, nil
+}
+
+func (r *ManagerRepository) FindReadingById(ctx context.Context, monasteryID, readingID int64) (*models.Reading, error) {
+	query := "SELECT " + readingColumns + " FROM reading WHERE id = ? AND monastery_id = ?"
+	reading, err := scanReading(r.db.QueryRowContext(ctx, query, readingID, monasteryID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, apperr.NewNotFound("reading.not_found", nil)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find manager reading: %w", err)
+	}
+	return reading, nil
+}
+
+func (r *ManagerRepository) AssignReading(ctx context.Context, monasteryID, readingID, monkID int64, assignedAt time.Time) error {
+	result, err := r.db.ExecContext(ctx, `
+		UPDATE reading r
+		JOIN users u ON u.id = ? AND u.monastery_id = r.monastery_id AND u.user_type = ?
+		SET r.monk_id = u.id, r.status = ?, r.assigned_at = ?
+		WHERE r.id = ? AND r.monastery_id = ?
+			AND r.status = ? AND r.monk_id IS NULL
+	`, monkID, enums.Monk, enums.Scheduled, assignedAt, readingID, monasteryID, enums.Pending)
+	if err != nil {
+		return translateWriteError("assign reading", err)
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("get number of assigned readings: %w", err)
+	}
+	if updated != 0 {
+		return nil
+	}
+
+	var eligible bool
+	err = r.db.QueryRowContext(ctx, `
+		SELECT u.id IS NOT NULL
+		FROM reading r
+		LEFT JOIN users u ON u.id = ? AND u.monastery_id = r.monastery_id AND u.user_type = ?
+		WHERE r.id = ? AND r.monastery_id = ?
+	`, monkID, enums.Monk, readingID, monasteryID).Scan(&eligible)
+	if errors.Is(err, sql.ErrNoRows) {
+		return apperr.NewNotFound("reading.not_found", nil)
+	}
+	if err != nil {
+		return fmt.Errorf("check reading assignment: %w", err)
+	}
+	if !eligible {
+		return apperr.NewNotFound("monk.not_found", nil)
+	}
+	return apperr.NewConflict("reading.not_assignable", nil)
+}
+
+func (r *ManagerRepository) GetMonks(
+	ctx context.Context,
+	monasteryID int64,
+	opts appmodels.ListOptions,
+) ([]*appmodels.MonkSummary, error) {
+	query := `SELECT id, first_name, last_name, email FROM users
+		WHERE monastery_id = ? AND user_type = ? AND id > ?`
+	args := []any{monasteryID, enums.Monk, opts.AfterId}
+	if opts.Search != "" {
+		query += " AND LOCATE(?, CONCAT_WS(' ', first_name, last_name)) > 0"
+		args = append(args, opts.Search)
+	}
+	query += " ORDER BY id LIMIT ?"
+	args = append(args, opts.Limit+1)
+
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("get monastery monks: %w", err)
+	}
+	defer rows.Close()
+
+	monks := make([]*appmodels.MonkSummary, 0)
+	for rows.Next() {
+		var monk appmodels.MonkSummary
+		if err := rows.Scan(&monk.Id, &monk.FirstName, &monk.LastName, &monk.Email); err != nil {
+			return nil, fmt.Errorf("scan monk: %w", err)
+		}
+		monks = append(monks, &monk)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate monastery monks: %w", err)
+	}
+	return monks, nil
+}

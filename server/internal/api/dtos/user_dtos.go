@@ -3,9 +3,26 @@ package dtos
 import (
 	"time"
 
+	"example.com/open-monastery/internal/app/appmodels"
 	"example.com/open-monastery/internal/domain/enums"
 	"example.com/open-monastery/internal/domain/models"
 )
+
+type MonkResponse struct {
+	Id        int64  `json:"id"`
+	FirstName string `json:"first_name"`
+	LastName  string `json:"last_name"`
+	Email     string `json:"email"`
+}
+
+func NewMonkResponse(monk *appmodels.MonkSummary) MonkResponse {
+	return MonkResponse{
+		Id:        monk.Id,
+		FirstName: monk.FirstName,
+		LastName:  monk.LastName,
+		Email:     monk.Email,
+	}
+}
 
 type CreateUserResponse struct {
 	Id          int64          `json:"id"`
