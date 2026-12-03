@@ -101,6 +101,12 @@ button {
   outline: 2px solid var(--accent);
   outline-offset: 5px;
 }
+input:not([type='radio']):not([type='checkbox']):focus,
+textarea:focus,
+[contenteditable='true']:focus {
+  outline: none;
+  box-shadow: none;
+}
 h1,
 h2,
 h3,
