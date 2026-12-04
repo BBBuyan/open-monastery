@@ -56,6 +56,54 @@ export type Category = {
   name: string
 }
 
+export type CreateBookRequest = {
+  name: string
+  description: string
+  price: number
+}
+
+export async function createBook(
+  monasteryId: number,
+  book: CreateBookRequest,
+  accessToken: string,
+) {
+  const payload = await request<unknown>(`/monasteries/${monasteryId}/books`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(book),
+  })
+  return bookFromResponse(payload, monasteryId)
+}
+
+function bookFromResponse(value: unknown, monasteryId: number): Book {
+  const book = value as {
+    Id: number
+    Name: string
+    Description: string
+    Price: number
+    MonasteryId: number
+  } | null
+  if (
+    !book ||
+    !Number.isSafeInteger(book.Id) ||
+    book.Id <= 0 ||
+    book.MonasteryId !== monasteryId ||
+    typeof book.Name !== 'string' ||
+    typeof book.Description !== 'string' ||
+    !Number.isSafeInteger(book.Price) ||
+    book.Price < 0
+  ) {
+    throw new Error('The server returned an invalid book.')
+  }
+  return {
+    id: book.Id,
+    name: book.Name,
+    description: book.Description,
+    price: book.Price,
+    monasteryId: String(monasteryId),
+  }
+}
+
 export type ReadingStatus = 'pending' | 'scheduled' | 'cancelled' | 'refunded'
 
 // A request for monks to recite a prayer, rather than a text-reading session.
@@ -329,6 +377,13 @@ export async function getCategories(
     `/monasteries/${monasteryId}/categories`,
     { signal },
   )
+  return categoriesFromResponse(payload, monasteryId)
+}
+
+function categoriesFromResponse(
+  payload: unknown,
+  monasteryId: number,
+): Category[] {
   if (payload === null) return []
   return pickCollection(payload, 'categories').map((value) => {
     const category = value as {
@@ -351,10 +406,47 @@ export async function getCategories(
 }
 
 export async function getCategoriesByBookId(
+  monasteryId: number,
   bookId: number,
+  signal?: AbortSignal,
 ): Promise<Category[]> {
-  const payload = await request<unknown>(`/books/${bookId}/categories`)
-  return pickCollection(payload, 'categories') as Category[]
+  const payload = await request<unknown>(
+    `/monasteries/${monasteryId}/books/${bookId}/categories`,
+    { signal },
+  )
+  return categoriesFromResponse(payload, monasteryId)
+}
+
+export async function createCategory(
+  monasteryId: number,
+  name: string,
+  accessToken: string,
+): Promise<Category> {
+  const payload = await request<unknown>(
+    `/monasteries/${monasteryId}/categories`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ name }),
+    },
+  )
+  return categoriesFromResponse([payload], monasteryId)[0]!
+}
+
+export function addBookToCategory(
+  monasteryId: number,
+  categoryId: number,
+  bookId: number,
+  accessToken: string,
+) {
+  return request<void>(
+    `/monasteries/${monasteryId}/categories/${categoryId}/books`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ book_id: bookId }),
+    },
+  )
 }
 
 export function getUser(id: number): Promise<User> {
