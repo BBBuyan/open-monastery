@@ -1150,6 +1150,52 @@ paths:
       summary: Add a book to a category
       tags:
       - categories
+  /monasteries/{id}/categories/{categoryId}/books/{bookId}:
+    delete:
+      description: Requires the Manager role for this monastery. The book itself is
+        retained.
+      parameters:
+      - description: Monastery ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Category ID
+        in: path
+        name: categoryId
+        required: true
+        type: integer
+      - description: Book ID
+        in: path
+        name: bookId
+        required: true
+        type: integer
+      produces:
+      - application/problem+json
+      responses:
+        "204":
+          description: Book removed from category
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+      security:
+      - BearerAuth: []
+      summary: Remove a book from a category
+      tags:
+      - categories
   /monasteries/{id}/readings:
     post:
       consumes:

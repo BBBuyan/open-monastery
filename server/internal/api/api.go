@@ -64,6 +64,7 @@ func addCategory(
 		withProblemDetails(middlewares.RequireRole(enums.Manager)))
 	authCategories.POST("", withProblemDetails(categoryHandler.AddCategory))
 	authCategories.POST("/:categoryId/books", withProblemDetails(categoryHandler.AddBook))
+	authCategories.DELETE("/:categoryId/books/:bookId", withProblemDetails(categoryHandler.RemoveBook))
 }
 
 func addMonastery(
