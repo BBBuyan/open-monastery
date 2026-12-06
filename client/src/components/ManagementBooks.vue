@@ -13,10 +13,13 @@ const props = defineProps<{
   monasteryId: number
   categoryId?: number
   revision: number
+  removingBookId?: number
+  removalError?: string
 }>()
 const emit = defineEmits<{
   edit: [book: Book]
   delete: [book: Book]
+  removeFromCategory: [book: Book]
 }>()
 const query = ref('')
 const searching = ref(false)
@@ -78,6 +81,7 @@ onUnmounted(() => {
       />
     </label>
     <p v-if="loading || searching" role="status">Loading books…</p>
+    <p v-if="removalError" role="alert">{{ removalError }}</p>
     <div v-if="error" role="alert" class="state-panel">
       <p>Books could not be loaded.</p>
       <button class="button secondary" :disabled="loading" @click="loadMore">
@@ -107,7 +111,7 @@ onUnmounted(() => {
             <td>
               <span v-if="!memberships.has(book.id)">Loading…</span>
               <span v-else-if="memberships.get(book.id) === null"
-                >Could not load categories. Open Edit to retry.</span
+                >Could not load categories.</span
               >
               <span
                 v-else-if="!memberships.get(book.id)?.length"
@@ -126,6 +130,7 @@ onUnmounted(() => {
             <td>
               <div class="management-book-actions">
                 <button
+                  v-if="!categoryId"
                   class="button secondary management-icon-button"
                   :aria-label="`Edit ${book.name}`"
                   title="Edit book"
@@ -151,6 +156,7 @@ onUnmounted(() => {
                   </svg>
                 </button>
                 <button
+                  v-if="!categoryId"
                   class="button secondary danger-link management-icon-button"
                   :aria-label="`Delete ${book.name}`"
                   title="Delete book"
@@ -172,6 +178,29 @@ onUnmounted(() => {
                     <path
                       d="m5 6 1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7M14 10v7"
                     />
+                  </svg>
+                </button>
+                <button
+                  v-else
+                  class="button secondary management-icon-button"
+                  :aria-label="`Remove ${book.name} from this category`"
+                  title="Remove from category"
+                  :disabled="removingBookId !== undefined"
+                  :aria-busy="removingBookId === book.id"
+                  @click="emit('removeFromCategory', book)"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="20"
+                    height="20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path d="m6 6 12 12M18 6 6 18" />
                   </svg>
                 </button>
               </div>

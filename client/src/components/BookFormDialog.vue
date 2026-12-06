@@ -3,12 +3,8 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   ApiError,
   createBook,
-  addBookToCategory,
-  removeBookFromCategory,
-  getCategoriesByBookId,
   updateBook,
   type Book,
-  type Category,
   type Monastery,
 } from '../api'
 import { canCreateBook, type Session } from '../session'
@@ -17,13 +13,11 @@ const props = defineProps<{
   monastery: Monastery
   session: Session
   book?: Book
-  categories: Category[]
 }>()
 const emit = defineEmits<{
   close: []
   created: [book: Book]
   updated: [book: Book]
-  changed: [book: Book]
   unavailable: []
   sessionExpired: []
   forbidden: []
@@ -32,95 +26,27 @@ const dialog = ref<HTMLDialogElement>()
 const name = ref(props.book?.name ?? '')
 const description = ref(props.book?.description ?? '')
 const price = ref<number | ''>(props.book?.price ?? '')
-const savedBook = ref(props.book)
-const savedCategories = ref(new Set<number>())
-const selectedCategories = ref<number[]>([])
-const categoryQuery = ref('')
-const categoriesLoading = ref(!!props.book)
-const categoryError = ref('')
-const categoriesLoaded = ref(!props.book)
-const visibleCategories = computed(() =>
-  props.categories.filter((category) =>
-    category.name
-      .toLocaleLowerCase()
-      .includes(categoryQuery.value.trim().toLocaleLowerCase()),
-  ),
-)
-const detailsDirty = computed(
+const dirty = computed(
   () =>
-    !savedBook.value ||
-    name.value.trim() !== savedBook.value.name ||
-    description.value.trim() !== savedBook.value.description ||
-    price.value !== savedBook.value.price,
+    !props.book ||
+    name.value.trim() !== props.book.name ||
+    description.value.trim() !== props.book.description ||
+    price.value !== props.book.price,
 )
-const categoriesDirty = computed(
-  () =>
-    categoriesLoaded.value &&
-    (selectedCategories.value.length !== savedCategories.value.size ||
-      selectedCategories.value.some((id) => !savedCategories.value.has(id))),
-)
-const dirty = computed(() => detailsDirty.value || categoriesDirty.value)
 const saving = ref(false)
 const error = ref('')
 const forbidden = ref(false)
 const unavailable = ref(false)
-const hasSavedChanges = ref(false)
 let disposed = false
-const controller = new AbortController()
 
-async function loadCategories() {
-  if (!props.book) return
-  categoriesLoading.value = true
-  categoryError.value = ''
-  try {
-    const categories = await getCategoriesByBookId(
-      props.monastery.id,
-      props.book.id,
-      controller.signal,
-    )
-    if (disposed) return
-    savedCategories.value = new Set(categories.map((category) => category.id))
-    selectedCategories.value = [...savedCategories.value]
-    categoriesLoaded.value = true
-  } catch (failure) {
-    if (!disposed && !handleAuth(failure))
-      categoryError.value = 'Categories could not be loaded. Please try again.'
-  } finally {
-    if (!disposed) categoriesLoading.value = false
-  }
-}
-function handleAuth(failure: unknown) {
-  if (failure instanceof ApiError && failure.status === 401) {
-    emit('sessionExpired')
-    return true
-  }
-  if (failure instanceof ApiError && failure.status === 403) {
-    forbidden.value = true
-    emit('forbidden')
-    return true
-  }
-  return false
-}
-onMounted(() => {
-  dialog.value?.showModal()
-  if (props.book) void loadCategories()
-})
+onMounted(() => dialog.value?.showModal())
 onUnmounted(() => {
   disposed = true
-  controller.abort()
   dialog.value?.close()
 })
 
 async function submit() {
-  if (
-    saving.value ||
-    forbidden.value ||
-    unavailable.value ||
-    !dirty.value ||
-    categoriesLoading.value ||
-    !categoriesLoaded.value ||
-    categoryError.value
-  )
+  if (saving.value || forbidden.value || unavailable.value || !dirty.value)
     return
   if (!canCreateBook(props.session, props.monastery.id)) {
     forbidden.value = true
@@ -142,93 +68,40 @@ async function submit() {
   }
   saving.value = true
   error.value = ''
-  let changed = false
-  let completed = false
-  let savingCategories = false
   try {
     const values = {
       name: name.value.trim(),
       description: description.value.trim(),
       price: price.value,
     }
-    if (!props.book) {
-      const book = await createBook(
-        props.monastery.id,
-        values,
-        props.session.accessToken,
-      )
-      if (!disposed) emit('created', book)
-      return
-    }
-    if (detailsDirty.value) {
-      savedBook.value = await updateBook(
-        props.monastery.id,
-        props.book.id,
-        values,
-        props.session.accessToken,
-      )
-      changed = true
-      if (disposed) return
-    }
-    savingCategories = true
-    const selected = new Set(selectedCategories.value)
-    const additions = [...selected].filter(
-      (id) => !savedCategories.value.has(id),
-    )
-    const removals = [...savedCategories.value].filter(
-      (id) => !selected.has(id),
-    )
-    for (const id of additions) {
-      try {
-        await addBookToCategory(
+    const book = props.book
+      ? await updateBook(
           props.monastery.id,
-          id,
           props.book.id,
+          values,
           props.session.accessToken,
         )
-      } catch (failure) {
-        if (!(failure instanceof ApiError) || failure.status !== 409)
-          throw failure
-        const current = await getCategoriesByBookId(
-          props.monastery.id,
-          props.book.id,
-        )
-        if (!current.some((category) => category.id === id)) throw failure
-      }
-      savedCategories.value.add(id)
-      changed = true
-      if (disposed) return
+      : await createBook(props.monastery.id, values, props.session.accessToken)
+    if (!disposed) {
+      if (props.book) emit('updated', book)
+      else emit('created', book)
     }
-    for (const id of removals) {
-      await removeBookFromCategory(
-        props.monastery.id,
-        id,
-        props.book.id,
-        props.session.accessToken,
-      )
-      savedCategories.value.delete(id)
-      changed = true
-      if (disposed) return
-    }
-    completed = true
-    if (!disposed) emit('updated', savedBook.value!)
   } catch (failure) {
     if (disposed) return
-    if (handleAuth(failure)) return
-    if (
+    if (failure instanceof ApiError && failure.status === 401) {
+      emit('sessionExpired')
+    } else if (failure instanceof ApiError && failure.status === 403) {
+      forbidden.value = true
+      emit('forbidden')
+    } else if (
       failure instanceof ApiError &&
       failure.status === 404 &&
-      props.book &&
-      !savingCategories
+      props.book
     ) {
       unavailable.value = true
       error.value =
         'This book is no longer available. Close this dialog to return to the updated list.'
       emit('unavailable')
-    } else if (savingCategories) {
-      error.value = changed
-        ? 'Some changes were saved. The remaining category changes could not be saved. Retry Save changes to finish, or close to keep the saved changes.'
-        : 'Category changes could not be saved. Please try again.'
     } else {
       error.value = props.book
         ? 'The book could not be updated. Please try again.'
@@ -236,10 +109,6 @@ async function submit() {
     }
   } finally {
     saving.value = false
-    if (!disposed && changed && savedBook.value && !completed) {
-      hasSavedChanges.value = true
-      emit('changed', savedBook.value)
-    }
   }
 }
 </script>
@@ -284,47 +153,6 @@ async function submit() {
           required
         />
       </fieldset>
-      <fieldset v-if="book" :disabled="saving || forbidden || unavailable">
-        <legend>Categories</legend>
-        <p class="management-muted">
-          Select the categories this book belongs to.
-        </p>
-        <label for="edit-book-category-search">Search categories</label>
-        <input
-          id="edit-book-category-search"
-          v-model="categoryQuery"
-          type="search"
-        />
-        <p v-if="categoriesLoading" role="status">Loading categories…</p>
-        <div v-else-if="categoryError" role="alert">
-          <p>{{ categoryError }}</p>
-          <button
-            type="button"
-            class="button secondary"
-            @click="loadCategories"
-          >
-            Try again
-          </button>
-        </div>
-        <div v-else class="assignment-choices">
-          <label
-            v-for="category in visibleCategories"
-            :key="category.id"
-            class="assignment-choice"
-          >
-            <input
-              v-model="selectedCategories"
-              type="checkbox"
-              :value="category.id"
-            />
-            <span>{{ category.name }}</span>
-          </label>
-          <p v-if="!categories.length">
-            No categories yet. Create one from the Categories tab.
-          </p>
-          <p v-else-if="!visibleCategories.length">No matching categories.</p>
-        </div>
-      </fieldset>
       <p v-if="error" role="alert">{{ error }}</p>
       <div class="create-book-actions">
         <button
@@ -333,20 +161,12 @@ async function submit() {
           :disabled="saving"
           @click="dialog?.close()"
         >
-          {{ hasSavedChanges ? 'Close' : 'Cancel' }}
+          Cancel
         </button>
         <button
           type="submit"
           class="button primary"
-          :disabled="
-            saving ||
-            forbidden ||
-            unavailable ||
-            !dirty ||
-            categoriesLoading ||
-            !categoriesLoaded ||
-            !!categoryError
-          "
+          :disabled="saving || forbidden || unavailable || !dirty"
         >
           {{
             saving
@@ -395,7 +215,7 @@ h2,
 p {
   margin: 0;
 }
-input:not([type='checkbox']),
+input,
 textarea {
   width: 100%;
   padding: 0.7rem 0.8rem;
@@ -412,10 +232,6 @@ legend {
   margin-bottom: 0.75rem;
   padding: 0;
   font-weight: 600;
-}
-fieldset + fieldset {
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--line);
 }
 .create-book-actions {
   display: flex;

@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
+  ApiError,
   getCategories,
   getMonastery,
+  removeBookFromCategory,
   type Book,
   type Category,
   type Monastery,
 } from '../api'
-import type { Session } from '../session'
+import { canCreateBook, type Session } from '../session'
 import BookFormDialog from './BookFormDialog.vue'
 import DeleteBookDialog from './DeleteBookDialog.vue'
 import CreateCategoryDialog from './CreateCategoryDialog.vue'
@@ -26,6 +28,8 @@ const forbidden = ref(false)
 const creatingBook = ref(false)
 const editingBook = ref<Book>()
 const deletingBook = ref<Book>()
+const removingBookId = ref<number>()
+const removalError = ref('')
 const creatingCategory = ref(false)
 const assignmentCategory = ref<Category>()
 const latestBook = ref<Book>()
@@ -51,6 +55,7 @@ const visibleCategories = computed(() =>
   ),
 )
 let controller: AbortController | undefined
+let disposed = false
 function sync() {
   hash.value = location.hash
   creatingBook.value = false
@@ -58,6 +63,7 @@ function sync() {
   deletingBook.value = undefined
   creatingCategory.value = false
   assignmentCategory.value = undefined
+  removalError.value = ''
 }
 async function load() {
   controller?.abort()
@@ -99,9 +105,33 @@ function bookUpdated(book: Book) {
   if (latestBook.value?.id === book.id) latestBook.value = book
   changed(`"${book.name}" updated.`)
 }
-function bookPartiallyUpdated(book: Book) {
-  if (latestBook.value?.id === book.id) latestBook.value = book
-  changed(`Some changes to "${book.name}" were saved.`)
+async function removeFromCategory(book: Book) {
+  const category = selected.value
+  if (!category || removingBookId.value !== undefined) return
+  if (!canCreateBook(props.session, monasteryId)) {
+    deny()
+    return
+  }
+  removingBookId.value = book.id
+  removalError.value = ''
+  try {
+    await removeBookFromCategory(
+      monasteryId,
+      category.id,
+      book.id,
+      props.session.accessToken,
+    )
+    if (!disposed) changed(`"${book.name}" removed from "${category.name}".`)
+  } catch (failure) {
+    if (disposed) return
+    if (failure instanceof ApiError && failure.status === 401)
+      emit('sessionExpired')
+    else if (failure instanceof ApiError && failure.status === 403) deny()
+    else if (selectedId.value === category.id)
+      removalError.value = `"${book.name}" could not be removed from this category. Please try again.`
+  } finally {
+    if (!disposed) removingBookId.value = undefined
+  }
 }
 function bookDeleted(book: Book) {
   deletingBook.value = undefined
@@ -134,6 +164,7 @@ onMounted(() => {
   void load()
 })
 onUnmounted(() => {
+  disposed = true
   controller?.abort()
   window.removeEventListener('hashchange', sync)
 })
@@ -173,7 +204,7 @@ onUnmounted(() => {
         <div v-if="notice" class="management-notice" role="status">
           <span>{{ notice }}</span>
           <button
-            v-if="latestBook"
+            v-if="latestBook && tab === 'books'"
             class="button secondary"
             @click="editingBook = latestBook"
           >
@@ -243,8 +274,9 @@ onUnmounted(() => {
                 :monastery-id="monasteryId"
                 :category-id="selected.id"
                 :revision="revision"
-                @edit="editingBook = $event"
-                @delete="deletingBook = $event"
+                :removing-book-id="removingBookId"
+                :removal-error="removalError"
+                @remove-from-category="removeFromCategory"
               />
             </section>
             <div v-else class="state-panel">
@@ -265,11 +297,9 @@ onUnmounted(() => {
           :session="session"
           :monastery="monastery"
           :book="editingBook"
-          :categories="categories"
           @close="closeBookForm"
           @created="bookCreated"
           @updated="bookUpdated"
-          @changed="bookPartiallyUpdated"
           @unavailable="bookUnavailable"
           @session-expired="emit('sessionExpired')"
           @forbidden="deny"

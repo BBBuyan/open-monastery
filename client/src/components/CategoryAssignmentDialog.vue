@@ -174,8 +174,8 @@ onUnmounted(() => {
         <strong>{{ category.name }}</strong>
       </p>
       <p class="management-muted">
-        Select books from your monastery. Existing memberships are checked and
-        cannot be removed here.
+        Select books from your monastery. Already included books are checked. To
+        remove a book, use Remove from category in the category's book list.
       </p>
       <label for="assignment-search">Search books</label>
       <input

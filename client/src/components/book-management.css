@@ -99,7 +99,9 @@
 }
 .management-book-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
+  width: max-content;
   gap: 0.5rem;
 }
 .book-management .button.danger-link {
