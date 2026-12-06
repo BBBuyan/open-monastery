@@ -10,6 +10,8 @@ test('request status does not imply a scheduled date or silently invent pending'
   assert.equal(requestDate('0001-01-01T00:00:00Z'), null)
   assert.equal(requestDate('invalid'), null)
   assert.equal(requestDate(), null)
+  assert.equal(requestDate('2026-01-05T12:30:00'), '05.01.2026')
+  assert.equal(requestDate('2026-12-31T23:59:00'), '31.12.2026')
 })
 
 test('user request pages use bearer auth, preserve cursors, and reject other users', async (t) => {
