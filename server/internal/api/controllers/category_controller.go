@@ -62,7 +62,7 @@ func (h *CategoryController) GetCategories(c *gin.Context) error {
 //	@Failure		403			{object}	apimodels.ProblemDetails
 //	@Failure		404			{object}	apimodels.ProblemDetails
 //	@Failure		500			{object}	apimodels.ProblemDetails
-//	@Router			/categories [post]
+//	@Router			/monasteries/{id}/categories [post]
 func (h *CategoryController) AddCategory(c *gin.Context) error {
 	var uri dtos.CategoriesURI
 	if err := c.ShouldBindUri(&uri); err != nil {
@@ -72,7 +72,7 @@ func (h *CategoryController) AddCategory(c *gin.Context) error {
 	if err != nil {
 		return err
 	}
-	if actor.MonasteryId != nil && *actor.MonasteryId != uri.MonasteryId {
+	if actor.MonasteryId == nil || *actor.MonasteryId != uri.MonasteryId {
 		return apperr.NewForbidden("monastery.forbidden")
 	}
 	var req dtos.CreateCategoryRequest
@@ -115,7 +115,7 @@ func (h *CategoryController) AddBook(c *gin.Context) error {
 	if err != nil {
 		return err
 	}
-	if actor.MonasteryId != nil && *actor.MonasteryId != uri.MonasteryId {
+	if actor.MonasteryId == nil || *actor.MonasteryId != uri.MonasteryId {
 		return apperr.NewForbidden("monastery.forbidden")
 	}
 	var req dtos.AddBookToCategoryRequest

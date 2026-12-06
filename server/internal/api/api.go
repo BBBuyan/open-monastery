@@ -33,8 +33,18 @@ func addBook(
 	}
 	authAPI.POST(
 		"/monasteries/:id/books",
-		withProblemDetails(middlewares.RequireRole(enums.Manager, enums.Admin)),
+		withProblemDetails(middlewares.RequireRole(enums.Manager)),
 		withProblemDetails(bookHandler.AddBook),
+	)
+	authAPI.PUT(
+		"/monasteries/:id/books/:bookId",
+		withProblemDetails(middlewares.RequireRole(enums.Manager)),
+		withProblemDetails(bookHandler.UpdateBook),
+	)
+	authAPI.DELETE(
+		"/monasteries/:id/books/:bookId",
+		withProblemDetails(middlewares.RequireRole(enums.Manager)),
+		withProblemDetails(bookHandler.DeleteBook),
 	)
 }
 func addCategory(
@@ -51,7 +61,7 @@ func addCategory(
 		categories.GET("/:categoryId/books", withProblemDetails(categoryHandler.GetBooksByCategoryId))
 	}
 	authCategories := authAPI.Group("/monasteries/:id/categories",
-		withProblemDetails(middlewares.RequireRole(enums.Manager, enums.Admin)))
+		withProblemDetails(middlewares.RequireRole(enums.Manager)))
 	authCategories.POST("", withProblemDetails(categoryHandler.AddCategory))
 	authCategories.POST("/:categoryId/books", withProblemDetails(categoryHandler.AddBook))
 }
