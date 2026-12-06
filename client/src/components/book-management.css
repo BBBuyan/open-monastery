@@ -105,6 +105,15 @@
 .book-management .button.danger-link {
   color: #e05252;
 }
+.management-book-actions .management-icon-button {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  flex-shrink: 0;
+}
+.management-icon-button svg {
+  display: block;
+}
 .catalog-dialog .button.danger {
   background: #b42318;
   color: #fff;

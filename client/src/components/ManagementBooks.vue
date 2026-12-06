@@ -126,18 +126,53 @@ onUnmounted(() => {
             <td>
               <div class="management-book-actions">
                 <button
-                  class="button secondary"
+                  class="button secondary management-icon-button"
                   :aria-label="`Edit ${book.name}`"
+                  title="Edit book"
                   @click="emit('edit', book)"
                 >
-                  Edit
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="20"
+                    height="20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path
+                      d="M10 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5"
+                    />
+                    <path d="m17 3 4 4-10 10-5 1 1-5L17 3Z" />
+                    <path d="m14 6 4 4" />
+                  </svg>
                 </button>
                 <button
-                  class="button secondary danger-link"
+                  class="button secondary danger-link management-icon-button"
                   :aria-label="`Delete ${book.name}`"
+                  title="Delete book"
                   @click="emit('delete', book)"
                 >
-                  Delete
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="20"
+                    height="20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                    focusable="false"
+                  >
+                    <path d="M3 6h18M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                    <path
+                      d="m5 6 1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14M10 10v7M14 10v7"
+                    />
+                  </svg>
                 </button>
               </div>
             </td>
