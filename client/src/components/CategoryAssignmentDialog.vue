@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ApiError,
   addBookToCategory,
   getBooks,
   getCategoriesByBookId,
-  type Book,
   type Category,
 } from '../api'
 import type { Session } from '../session'
@@ -13,9 +12,7 @@ import type { Session } from '../session'
 const props = defineProps<{
   session: Session
   monasteryId: number
-  categories: Category[]
-  book?: Book
-  category?: Category
+  category: Category
 }>()
 const emit = defineEmits<{
   close: []
@@ -37,15 +34,6 @@ let cursor: string | undefined
 let controller: AbortController | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
 let disposed = false
-const visibleChoices = computed(() =>
-  props.book
-    ? choices.value.filter((c) =>
-        c.name
-          .toLocaleLowerCase()
-          .includes(query.value.trim().toLocaleLowerCase()),
-      )
-    : choices.value,
-)
 function auth(failure: unknown) {
   if (failure instanceof ApiError && failure.status === 401) {
     emit('sessionExpired')
@@ -64,52 +52,38 @@ async function load(append = false) {
   loading.value = true
   loadError.value = ''
   try {
-    if (props.book) {
-      const current = await getCategoriesByBookId(
-        props.monasteryId,
-        props.book.id,
-        request.signal,
-      )
-      if (request.signal.aborted) return
-      const included = new Set(current.map((c) => c.id))
-      choices.value = props.categories.map((c) => ({
-        ...c,
-        included: included.has(c.id),
-      }))
-    } else if (props.category) {
-      const page = await getBooks(props.monasteryId, undefined, {
-        cursor: append ? cursor : undefined,
-        query: query.value,
-        signal: request.signal,
-      })
-      if (
-        page.pagination.hasMore &&
-        (!page.data.length ||
-          page.pagination.nextCursor === (append ? cursor : undefined))
-      )
-        throw new Error('Invalid continuation')
-      const rows = await Promise.all(
-        page.data.map(async (book) => ({
-          id: book.id,
-          name: book.name,
-          included: (
-            await getCategoriesByBookId(
-              props.monasteryId,
-              book.id,
-              request.signal,
-            )
-          ).some((c) => c.id === props.category!.id),
-        })),
-      )
-      if (request.signal.aborted) return
-      const existing = new Set(append ? choices.value.map((c) => c.id) : [])
-      choices.value = [
-        ...(append ? choices.value : []),
-        ...rows.filter((c) => !existing.has(c.id)),
-      ]
-      cursor = page.pagination.nextCursor ?? undefined
-      hasMore.value = page.pagination.hasMore
-    }
+    const page = await getBooks(props.monasteryId, undefined, {
+      cursor: append ? cursor : undefined,
+      query: query.value,
+      signal: request.signal,
+    })
+    if (
+      page.pagination.hasMore &&
+      (!page.data.length ||
+        page.pagination.nextCursor === (append ? cursor : undefined))
+    )
+      throw new Error('Invalid continuation')
+    const rows = await Promise.all(
+      page.data.map(async (book) => ({
+        id: book.id,
+        name: book.name,
+        included: (
+          await getCategoriesByBookId(
+            props.monasteryId,
+            book.id,
+            request.signal,
+          )
+        ).some((c) => c.id === props.category.id),
+      })),
+    )
+    if (request.signal.aborted) return
+    const existing = new Set(append ? choices.value.map((c) => c.id) : [])
+    choices.value = [
+      ...(append ? choices.value : []),
+      ...rows.filter((c) => !existing.has(c.id)),
+    ]
+    cursor = page.pagination.nextCursor ?? undefined
+    hasMore.value = page.pagination.hasMore
     for (const choice of choices.value)
       if (choice.included) selected.value.delete(choice.id)
     loaded.value = true
@@ -125,7 +99,6 @@ function toggle(id: number, event: Event) {
   else selected.value.delete(id)
 }
 watch(query, () => {
-  if (props.book) return
   clearTimeout(timer)
   controller?.abort()
   choices.value = []
@@ -142,8 +115,8 @@ async function submit() {
   let added = 0
   try {
     for (const id of [...selected.value]) {
-      const bookId = props.book?.id ?? id
-      const categoryId = props.category?.id ?? id
+      const bookId = id
+      const categoryId = props.category.id
       try {
         await addBookToCategory(
           props.monasteryId,
@@ -196,23 +169,15 @@ onUnmounted(() => {
     @cancel="saving ? $event.preventDefault() : undefined"
   >
     <form :aria-busy="loading || saving" @submit.prevent="submit">
-      <h2 id="assignment-title">
-        {{ book ? 'Manage categories' : 'Add books' }}
-      </h2>
+      <h2 id="assignment-title">Add books</h2>
       <p>
-        <strong>{{ book?.name ?? category?.name }}</strong>
+        <strong>{{ category.name }}</strong>
       </p>
       <p class="management-muted">
-        {{
-          book
-            ? 'Select categories to add this book to.'
-            : 'Select books from your monastery.'
-        }}
-        Existing memberships are checked and cannot be removed here.
+        Select books from your monastery. Existing memberships are checked and
+        cannot be removed here.
       </p>
-      <label for="assignment-search">{{
-        book ? 'Search categories' : 'Search books'
-      }}</label>
+      <label for="assignment-search">Search books</label>
       <input
         id="assignment-search"
         v-model="query"
@@ -222,7 +187,7 @@ onUnmounted(() => {
       />
       <div class="assignment-choices">
         <label
-          v-for="choice in visibleChoices"
+          v-for="choice in choices"
           :key="choice.id"
           class="assignment-choice"
         >
@@ -238,13 +203,11 @@ onUnmounted(() => {
           >
         </label>
         <p v-if="loading" role="status">Loading…</p>
-        <p v-else-if="loaded && !visibleChoices.length && !loadError">
+        <p v-else-if="loaded && !choices.length && !loadError">
           {{
             query.trim()
               ? 'No matches found.'
-              : book
-                ? 'Create a category first from the Categories tab.'
-                : 'Create a book first from the Books tab.'
+              : 'Create a book first from the Books tab.'
           }}
         </p>
         <div v-if="loadError" role="alert">

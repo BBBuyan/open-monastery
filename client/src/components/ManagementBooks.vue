@@ -14,7 +14,10 @@ const props = defineProps<{
   categoryId?: number
   revision: number
 }>()
-const emit = defineEmits<{ manageCategories: [book: Book] }>()
+const emit = defineEmits<{
+  edit: [book: Book]
+  delete: [book: Book]
+}>()
 const query = ref('')
 const searching = ref(false)
 const { books, loading, error, hasMore, loadMore, reset, dispose } =
@@ -104,8 +107,7 @@ onUnmounted(() => {
             <td>
               <span v-if="!memberships.has(book.id)">Loading…</span>
               <span v-else-if="memberships.get(book.id) === null"
-                >Could not load categories. Open Manage categories to
-                retry.</span
+                >Could not load categories. Open Edit to retry.</span
               >
               <span
                 v-else-if="!memberships.get(book.id)?.length"
@@ -122,13 +124,22 @@ onUnmounted(() => {
               </div>
             </td>
             <td>
-              <button
-                class="button secondary"
-                :aria-label="`Manage categories for ${book.name}`"
-                @click="emit('manageCategories', book)"
-              >
-                Manage categories
-              </button>
+              <div class="management-book-actions">
+                <button
+                  class="button secondary"
+                  :aria-label="`Edit ${book.name}`"
+                  @click="emit('edit', book)"
+                >
+                  Edit
+                </button>
+                <button
+                  class="button secondary danger-link"
+                  :aria-label="`Delete ${book.name}`"
+                  @click="emit('delete', book)"
+                >
+                  Delete
+                </button>
+              </div>
             </td>
           </tr>
         </tbody>

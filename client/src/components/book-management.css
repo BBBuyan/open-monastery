@@ -97,6 +97,22 @@
 .management-muted {
   color: var(--muted);
 }
+.management-book-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.book-management .button.danger-link {
+  color: #e05252;
+}
+.catalog-dialog .button.danger {
+  background: #b42318;
+  color: #fff;
+  border-color: #b42318;
+}
+.catalog-dialog .button.danger:hover:not(:disabled) {
+  background: #912018;
+}
 .management-category-layout {
   display: grid;
   grid-template-columns: minmax(180px, 230px) minmax(0, 1fr);

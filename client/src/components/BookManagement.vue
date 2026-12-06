@@ -8,7 +8,8 @@ import {
   type Monastery,
 } from '../api'
 import type { Session } from '../session'
-import CreateBookDialog from './CreateBookDialog.vue'
+import BookFormDialog from './BookFormDialog.vue'
+import DeleteBookDialog from './DeleteBookDialog.vue'
 import CreateCategoryDialog from './CreateCategoryDialog.vue'
 import CategoryAssignmentDialog from './CategoryAssignmentDialog.vue'
 import ManagementBooks from './ManagementBooks.vue'
@@ -23,8 +24,9 @@ const loading = ref(true)
 const error = ref('')
 const forbidden = ref(false)
 const creatingBook = ref(false)
+const editingBook = ref<Book>()
+const deletingBook = ref<Book>()
 const creatingCategory = ref(false)
-const assignmentBook = ref<Book>()
 const assignmentCategory = ref<Category>()
 const latestBook = ref<Book>()
 const notice = ref('')
@@ -52,8 +54,9 @@ let controller: AbortController | undefined
 function sync() {
   hash.value = location.hash
   creatingBook.value = false
+  editingBook.value = undefined
+  deletingBook.value = undefined
   creatingCategory.value = false
-  assignmentBook.value = undefined
   assignmentCategory.value = undefined
 }
 async function load() {
@@ -87,6 +90,28 @@ function bookCreated(book: Book) {
   latestBook.value = book
   changed(`“${book.name}” created.`)
 }
+function closeBookForm() {
+  creatingBook.value = false
+  editingBook.value = undefined
+}
+function bookUpdated(book: Book) {
+  editingBook.value = undefined
+  if (latestBook.value?.id === book.id) latestBook.value = book
+  changed(`"${book.name}" updated.`)
+}
+function bookPartiallyUpdated(book: Book) {
+  if (latestBook.value?.id === book.id) latestBook.value = book
+  changed(`Some changes to "${book.name}" were saved.`)
+}
+function bookDeleted(book: Book) {
+  deletingBook.value = undefined
+  if (latestBook.value?.id === book.id) latestBook.value = undefined
+  changed(`"${book.name}" deleted.`)
+}
+function bookUnavailable() {
+  latestBook.value = undefined
+  changed('The book is no longer available. The list has been refreshed.')
+}
 function categoryCreated(category: Category) {
   creatingCategory.value = false
   categories.value = [...categories.value, category]
@@ -96,12 +121,12 @@ function categoryCreated(category: Category) {
 function deny() {
   forbidden.value = true
   creatingBook.value = false
+  editingBook.value = undefined
+  deletingBook.value = undefined
   creatingCategory.value = false
-  assignmentBook.value = undefined
   assignmentCategory.value = undefined
 }
 function closeAssignment() {
-  assignmentBook.value = undefined
   assignmentCategory.value = undefined
 }
 onMounted(() => {
@@ -150,9 +175,9 @@ onUnmounted(() => {
           <button
             v-if="latestBook"
             class="button secondary"
-            @click="assignmentBook = latestBook"
+            @click="editingBook = latestBook"
           >
-            Manage categories for {{ latestBook.name }}
+            Edit {{ latestBook.name }}
           </button>
         </div>
         <template v-if="tab === 'books'">
@@ -165,7 +190,8 @@ onUnmounted(() => {
           <ManagementBooks
             :monastery-id="monasteryId"
             :revision="revision"
-            @manage-categories="assignmentBook = $event"
+            @edit="editingBook = $event"
+            @delete="deletingBook = $event"
           />
         </template>
         <template v-else>
@@ -217,7 +243,8 @@ onUnmounted(() => {
                 :monastery-id="monasteryId"
                 :category-id="selected.id"
                 :revision="revision"
-                @manage-categories="assignmentBook = $event"
+                @edit="editingBook = $event"
+                @delete="deletingBook = $event"
               />
             </section>
             <div v-else class="state-panel">
@@ -232,12 +259,29 @@ onUnmounted(() => {
             <p>Create a category, then add books from your monastery.</p>
           </div>
         </template>
-        <CreateBookDialog
-          v-if="creatingBook"
+        <BookFormDialog
+          v-if="creatingBook || editingBook"
+          :key="editingBook?.id ?? 'create'"
           :session="session"
           :monastery="monastery"
-          @close="creatingBook = false"
+          :book="editingBook"
+          :categories="categories"
+          @close="closeBookForm"
           @created="bookCreated"
+          @updated="bookUpdated"
+          @changed="bookPartiallyUpdated"
+          @unavailable="bookUnavailable"
+          @session-expired="emit('sessionExpired')"
+          @forbidden="deny"
+        />
+        <DeleteBookDialog
+          v-if="deletingBook"
+          :session="session"
+          :monastery-id="monasteryId"
+          :book="deletingBook"
+          @close="deletingBook = undefined"
+          @deleted="bookDeleted"
+          @unavailable="bookUnavailable"
           @session-expired="emit('sessionExpired')"
           @forbidden="deny"
         />
@@ -251,11 +295,9 @@ onUnmounted(() => {
           @forbidden="deny"
         />
         <CategoryAssignmentDialog
-          v-if="assignmentBook || assignmentCategory"
+          v-if="assignmentCategory"
           :session="session"
           :monastery-id="monasteryId"
-          :categories="categories"
-          :book="assignmentBook"
           :category="assignmentCategory"
           @close="closeAssignment"
           @changed="changed()"

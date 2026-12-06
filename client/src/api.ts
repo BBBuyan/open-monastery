@@ -75,6 +75,34 @@ export async function createBook(
   return bookFromResponse(payload, monasteryId)
 }
 
+export async function updateBook(
+  monasteryId: number,
+  bookId: number,
+  book: CreateBookRequest,
+  accessToken: string,
+) {
+  const payload = await request<unknown>(
+    `/monasteries/${monasteryId}/books/${bookId}`,
+    {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(book),
+    },
+  )
+  return bookFromResponse(payload, monasteryId)
+}
+
+export function deleteBook(
+  monasteryId: number,
+  bookId: number,
+  accessToken: string,
+) {
+  return request<void>(`/monasteries/${monasteryId}/books/${bookId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+}
+
 function bookFromResponse(value: unknown, monasteryId: number): Book {
   const book = value as {
     Id: number
@@ -445,6 +473,21 @@ export function addBookToCategory(
       method: 'POST',
       headers: { Authorization: `Bearer ${accessToken}` },
       body: JSON.stringify({ book_id: bookId }),
+    },
+  )
+}
+
+export function removeBookFromCategory(
+  monasteryId: number,
+  categoryId: number,
+  bookId: number,
+  accessToken: string,
+) {
+  return request<void>(
+    `/monasteries/${monasteryId}/categories/${categoryId}/books/${bookId}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${accessToken}` },
     },
   )
 }
