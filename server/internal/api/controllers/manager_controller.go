@@ -22,6 +22,53 @@ func NewManagerController(service *services.ManagerService) *ManagerController {
 	return &ManagerController{service: service}
 }
 
+// GetBooks returns a page of books with categories belonging to the manager's monastery.
+//
+//	@Summary		Get a page of books with categories
+//	@Description	Requires the Manager role. Returns books with their categories belonging to the JWT monastery.
+//	@Security		BearerAuth
+//	@Tags			manager
+//	@Produce		json,application/problem+json
+//	@Param			limit	query		int		false	"Page size (default 20, capped at 100)"
+//	@Param			cursor	query		string	false	"Next cursor from the previous page"
+//	@Param			q		query		string	false	"Search book name or description"
+//	@Param			category_id	query	int	false	"Filter books by category ID"
+//	@Success		200		{object}	appmodels.Paginated[dtos.ManagerBookResponse]
+//	@Failure		400		{object}	apimodels.ProblemDetails
+//	@Failure		401		{object}	apimodels.ProblemDetails
+//	@Failure		403		{object}	apimodels.ProblemDetails
+//	@Failure		500		{object}	apimodels.ProblemDetails
+//	@Router			/manager/books [get]
+func (h *ManagerController) GetBooks(c *gin.Context) error {
+	actor, err := middlewares.AuthenticatedActor(c)
+	if err != nil {
+		return err
+	}
+	opts, err := helpers.ToListOpts(c)
+	if err != nil {
+		return err
+	}
+	var query struct {
+		CategoryId *int64 `form:"category_id" binding:"omitempty,min=1"`
+	}
+	if err := c.ShouldBindQuery(&query); err != nil {
+		return apperr.NewBadRequest("invalid.query", err)
+	}
+	page, err := h.service.GetBooks(c.Request.Context(), *actor, opts, query.CategoryId)
+	if err != nil {
+		return err
+	}
+	books := make([]dtos.ManagerBookResponse, len(page.Data))
+	for i, book := range page.Data {
+		books[i] = dtos.NewManagerBookResponse(book)
+	}
+	c.JSON(http.StatusOK, appmodels.Paginated[dtos.ManagerBookResponse]{
+		Data:       books,
+		Pagination: page.Pagination,
+	})
+	return nil
+}
+
 // GetReadings returns a page of readings belonging to the manager's monastery.
 //
 //	@Summary		Get a page of readings

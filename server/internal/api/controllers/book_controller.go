@@ -33,7 +33,7 @@ func NewBookController(service *services.BookService) *BookController {
 //	@Accept		json
 //	@Produce	json,application/problem+json
 //	@Param		id	path		int	true	"Monastery ID"
-//	@Success	200	{object}	models.Book
+//	@Success	200	{object}	dtos.BookResponse
 //	@Failure	400	{object}	apimodels.ProblemDetails
 //	@Failure	404	{object}	apimodels.ProblemDetails
 //	@Router		/monasteries/{id}/books/{bookId} [get]
@@ -54,7 +54,7 @@ func (h *BookController) GetBook(
 		return err
 	}
 
-	c.JSON(http.StatusOK, result)
+	c.JSON(http.StatusOK, dtos.NewBookResponse(result))
 	return nil
 }
 
@@ -67,7 +67,7 @@ func (h *BookController) GetBook(
 //	@Param		cursor	query		string	false	"Last book ID from the previous page"
 //	@Param		q		query		string	false	"Search name or description"
 //	@Param		id		path		int		true	"Monastery ID"
-//	@Success	200		{object}	appmodels.Paginated[models.Book]
+//	@Success	200		{object}	appmodels.Paginated[dtos.BookResponse]
 //	@Failure	400		{object}	apimodels.ProblemDetails
 //	@Failure	500		{object}	apimodels.ProblemDetails
 //	@Router		/monasteries/{id}/books [get]
@@ -88,7 +88,7 @@ func (h *BookController) GetBooks(
 		return err
 	}
 
-	c.JSON(http.StatusOK, books)
+	c.JSON(http.StatusOK, dtos.NewBookPageResponse(books))
 	return nil
 }
 
@@ -102,7 +102,7 @@ func (h *BookController) GetBooks(
 //	@Produce		json,application/problem+json
 //	@Param			book	body		dtos.CreateBookRequest	true	"Book to create"
 //	@Param			id		path		int						true	"Monastery ID"
-//	@Success		201		{object}	models.Book
+//	@Success		201		{object}	dtos.BookResponse
 //	@Failure		400		{object}	apimodels.ProblemDetails
 //	@Failure		401		{object}	apimodels.ProblemDetails
 //	@Failure		403		{object}	apimodels.ProblemDetails
@@ -138,7 +138,7 @@ func (h *BookController) AddBook(
 	if err != nil {
 		return err
 	}
-	c.JSON(http.StatusCreated, result)
+	c.JSON(http.StatusCreated, dtos.NewBookResponse(result))
 	return nil
 }
 
@@ -153,7 +153,7 @@ func (h *BookController) AddBook(
 //	@Param			id		path		int						true	"Monastery ID"
 //	@Param			bookId	path		int						true	"Book ID"
 //	@Param			book	body		dtos.UpdateBookRequest	true	"Book to update"
-//	@Success		200		{object}	models.Book
+//	@Success		200		{object}	dtos.BookResponse
 //	@Failure		400		{object}	apimodels.ProblemDetails
 //	@Failure		401		{object}	apimodels.ProblemDetails
 //	@Failure		403		{object}	apimodels.ProblemDetails
@@ -188,7 +188,7 @@ func (h *BookController) UpdateBook(c *gin.Context) error {
 	if err != nil {
 		return err
 	}
-	c.JSON(http.StatusOK, result)
+	c.JSON(http.StatusOK, dtos.NewBookResponse(result))
 	return nil
 }
 

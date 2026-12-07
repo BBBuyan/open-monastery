@@ -182,7 +182,7 @@ func (h *CategoryController) RemoveBook(c *gin.Context) error {
 //	@Param		cursor		query		string	false	"Last book ID from the previous page"
 //	@Param		q			query		string	false	"Search name or description"
 //	@Param		id			path		int		true	"Monastery ID"
-//	@Success	200			{object}	appmodels.Paginated[models.Book]
+//	@Success	200			{object}	appmodels.Paginated[dtos.BookResponse]
 //	@Failure	400			{object}	apimodels.ProblemDetails
 //	@Failure	500			{object}	apimodels.ProblemDetails
 //	@Router		/monasteries/{id}/categories/{categoryId}/books [get]
@@ -199,6 +199,6 @@ func (h *CategoryController) GetBooksByCategoryId(c *gin.Context) error {
 	if err != nil {
 		return err
 	}
-	c.JSON(http.StatusOK, result)
+	c.JSON(http.StatusOK, dtos.NewBookPageResponse(result))
 	return nil
 }

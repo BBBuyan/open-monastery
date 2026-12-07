@@ -104,6 +104,7 @@ func addManager(db *sql.DB, authApi *gin.RouterGroup) {
 	managerHandler := controllers.NewManagerController(managerService)
 	manager := authApi.Group("/manager",
 		withProblemDetails(middlewares.RequireRole(enums.Manager)))
+	manager.GET("/books", withProblemDetails(managerHandler.GetBooks))
 	manager.GET("/readings", withProblemDetails(managerHandler.GetReadings))
 	manager.GET("/readings/:readingId", withProblemDetails(managerHandler.GetReading))
 	manager.POST("/readings/:readingId/assign", withProblemDetails(managerHandler.AssignReading))

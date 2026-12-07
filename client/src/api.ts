@@ -105,29 +105,29 @@ export function deleteBook(
 
 function bookFromResponse(value: unknown, monasteryId: number): Book {
   const book = value as {
-    Id: number
-    Name: string
-    Description: string
-    Price: number
-    MonasteryId: number
+    id: number
+    name: string
+    description: string
+    price: number
+    monastery_id: number
   } | null
   if (
     !book ||
-    !Number.isSafeInteger(book.Id) ||
-    book.Id <= 0 ||
-    book.MonasteryId !== monasteryId ||
-    typeof book.Name !== 'string' ||
-    typeof book.Description !== 'string' ||
-    !Number.isSafeInteger(book.Price) ||
-    book.Price < 0
+    !Number.isSafeInteger(book.id) ||
+    book.id <= 0 ||
+    book.monastery_id !== monasteryId ||
+    typeof book.name !== 'string' ||
+    typeof book.description !== 'string' ||
+    !Number.isSafeInteger(book.price) ||
+    book.price < 0
   ) {
     throw new Error('The server returned an invalid book.')
   }
   return {
-    id: book.Id,
-    name: book.Name,
-    description: book.Description,
-    price: book.Price,
+    id: book.id,
+    name: book.name,
+    description: book.description,
+    price: book.price,
     monasteryId: String(monasteryId),
   }
 }
@@ -366,34 +366,7 @@ export async function getBooks(
   ) {
     throw new Error('The server returned an unexpected book page.')
   }
-  const books = payload.data.map((value) => {
-    const book = value as unknown as {
-      Id: number
-      Name: string
-      Description: string
-      Price: number
-      MonasteryId: number
-    } | null
-    if (
-      !book ||
-      !Number.isSafeInteger(book.Id) ||
-      book.Id <= 0 ||
-      book.MonasteryId !== monasteryId ||
-      typeof book.Name !== 'string' ||
-      typeof book.Description !== 'string' ||
-      !Number.isSafeInteger(book.Price) ||
-      book.Price < 0
-    ) {
-      throw new Error('The server returned an invalid book ID.')
-    }
-    return {
-      id: book.Id,
-      name: book.Name,
-      description: book.Description,
-      price: book.Price,
-      monasteryId: String(monasteryId),
-    }
-  })
+  const books = payload.data.map((value) => bookFromResponse(value, monasteryId))
   return { data: books, pagination: payload.pagination }
 }
 
@@ -671,13 +644,13 @@ export async function getReadingBookName(
   const key = `${reading.monastery_id}/${reading.book_id}`
   if (bookNames.has(key)) return bookNames.get(key)!
   try {
-    const book = await request<{ Name: string }>(
+    const book = await request<{ name: string }>(
       `/monasteries/${reading.monastery_id}/books/${reading.book_id}`,
       { signal },
     )
-    if (typeof book.Name === 'string' && book.Name) {
-      bookNames.set(key, book.Name)
-      return book.Name
+    if (typeof book.name === 'string' && book.name) {
+      bookNames.set(key, book.name)
+      return book.name
     }
   } catch {
     /* Keep the reading visible if its book cannot be loaded. */

@@ -9,6 +9,7 @@ import (
 )
 
 type ManagerRepository interface {
+	GetBooks(ctx context.Context, monasteryID int64, opts appmodels.ListOptions, categoryID *int64) ([]*appmodels.BookWithCategories, error)
 	GetMonks(ctx context.Context, monasteryID int64, opts appmodels.ListOptions) ([]*appmodels.MonkSummary, error)
 	GetReadings(ctx context.Context, monasteryID int64, opts appmodels.ListOptions) ([]*models.Reading, error)
 	FindReadingById(ctx context.Context, monasteryID, readingID int64) (*models.Reading, error)

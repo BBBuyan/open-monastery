@@ -28,20 +28,29 @@ definitions:
       nextCursor:
         type: string
     type: object
+  appmodels.Paginated-dtos_BookResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/dtos.BookResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/appmodels.PageInfo'
+    type: object
+  appmodels.Paginated-dtos_ManagerBookResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/dtos.ManagerBookResponse'
+        type: array
+      pagination:
+        $ref: '#/definitions/appmodels.PageInfo'
+    type: object
   appmodels.Paginated-dtos_MonkResponse:
     properties:
       data:
         items:
           $ref: '#/definitions/dtos.MonkResponse'
-        type: array
-      pagination:
-        $ref: '#/definitions/appmodels.PageInfo'
-    type: object
-  appmodels.Paginated-models_Book:
-    properties:
-      data:
-        items:
-          $ref: '#/definitions/models.Book'
         type: array
       pagination:
         $ref: '#/definitions/appmodels.PageInfo'
@@ -74,6 +83,19 @@ definitions:
   dtos.AssignReadingRequest:
     properties:
       monk_id:
+        type: integer
+    type: object
+  dtos.BookResponse:
+    properties:
+      description:
+        type: string
+      id:
+        type: integer
+      monastery_id:
+        type: integer
+      name:
+        type: string
+      price:
         type: integer
     type: object
   dtos.CreateBookRequest:
@@ -172,6 +194,27 @@ definitions:
     - email
     - password
     type: object
+  dtos.ManagerBookResponse:
+    properties:
+      categories:
+        items:
+          $ref: '#/definitions/models.Category'
+        type: array
+      created_at:
+        type: string
+      created_by:
+        type: string
+      description:
+        type: string
+      id:
+        type: integer
+      monastery_id:
+        type: integer
+      name:
+        type: string
+      price:
+        type: integer
+    type: object
   dtos.MonkResponse:
     properties:
       email:
@@ -216,26 +259,6 @@ definitions:
     - Customer
     - Manager
     - Admin
-  models.Book:
-    properties:
-      createdAt:
-        type: string
-      createdBy:
-        type: string
-      description:
-        type: string
-      id:
-        format: int64
-        type: integer
-      monasteryId:
-        format: int64
-        type: integer
-      name:
-        type: string
-      price:
-        format: int32
-        type: integer
-    type: object
   models.Category:
     properties:
       createdAt:
@@ -433,6 +456,56 @@ paths:
       summary: Create a monk
       tags:
       - auth
+  /manager/books:
+    get:
+      description: Requires the Manager role. Returns books with their categories
+        belonging to the JWT monastery.
+      parameters:
+      - description: Page size (default 20, capped at 100)
+        in: query
+        name: limit
+        type: integer
+      - description: Next cursor from the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Search book name or description
+        in: query
+        name: q
+        type: string
+      - description: Filter books by category ID
+        in: query
+        name: category_id
+        type: integer
+      produces:
+      - application/json
+      - application/problem+json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/appmodels.Paginated-dtos_ManagerBookResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/apimodels.ProblemDetails'
+      security:
+      - BearerAuth: []
+      summary: Get a page of books with categories
+      tags:
+      - manager
   /manager/monks:
     get:
       description: Requires the Manager role and returns monks belonging to the monastery
@@ -745,7 +818,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/appmodels.Paginated-models_Book'
+            $ref: '#/definitions/appmodels.Paginated-dtos_BookResponse'
         "400":
           description: Bad Request
           schema:
@@ -780,7 +853,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/models.Book'
+            $ref: '#/definitions/dtos.BookResponse'
         "400":
           description: Bad Request
           schema:
@@ -876,7 +949,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/models.Book'
+            $ref: '#/definitions/dtos.BookResponse'
         "400":
           description: Bad Request
           schema:
@@ -917,7 +990,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/models.Book'
+            $ref: '#/definitions/dtos.BookResponse'
         "400":
           description: Bad Request
           schema:
@@ -1087,7 +1160,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/appmodels.Paginated-models_Book'
+            $ref: '#/definitions/appmodels.Paginated-dtos_BookResponse'
         "400":
           description: Bad Request
           schema:
