@@ -220,6 +220,7 @@ onUnmounted(() => {
           </div>
           <ManagementBooks
             :monastery-id="monasteryId"
+            :access-token="session.accessToken"
             :revision="revision"
             @edit="editingBook = $event"
             @delete="deletingBook = $event"
@@ -272,6 +273,7 @@ onUnmounted(() => {
               </div>
               <ManagementBooks
                 :monastery-id="monasteryId"
+                :access-token="session.accessToken"
                 :category-id="selected.id"
                 :revision="revision"
                 :removing-book-id="removingBookId"

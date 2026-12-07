@@ -3,7 +3,7 @@ import { onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   ApiError,
   addBookToCategory,
-  getBooks,
+  getManagerBooks,
   getCategoriesByBookId,
   type Category,
 } from '../api'
@@ -52,30 +52,26 @@ async function load(append = false) {
   loading.value = true
   loadError.value = ''
   try {
-    const page = await getBooks(props.monasteryId, undefined, {
-      cursor: append ? cursor : undefined,
-      query: query.value,
-      signal: request.signal,
-    })
+    const page = await getManagerBooks(
+      props.monasteryId,
+      props.session.accessToken,
+      {
+        cursor: append ? cursor : undefined,
+        query: query.value,
+        signal: request.signal,
+      },
+    )
     if (
       page.pagination.hasMore &&
       (!page.data.length ||
         page.pagination.nextCursor === (append ? cursor : undefined))
     )
       throw new Error('Invalid continuation')
-    const rows = await Promise.all(
-      page.data.map(async (book) => ({
-        id: book.id,
-        name: book.name,
-        included: (
-          await getCategoriesByBookId(
-            props.monasteryId,
-            book.id,
-            request.signal,
-          )
-        ).some((c) => c.id === props.category.id),
-      })),
-    )
+    const rows = page.data.map((book) => ({
+      id: book.id,
+      name: book.name,
+      included: book.categories.some((c) => c.id === props.category.id),
+    }))
     if (request.signal.aborted) return
     const existing = new Set(append ? choices.value.map((c) => c.id) : [])
     choices.value = [

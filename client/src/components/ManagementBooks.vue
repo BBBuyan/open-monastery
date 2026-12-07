@@ -1,16 +1,12 @@
 <script setup lang="ts">
 import { onUnmounted, ref, watch } from 'vue'
-import {
-  getBooks,
-  getCategoriesByBookId,
-  type Book,
-  type Category,
-} from '../api'
+import { getManagerBooks, type Book } from '../api'
 import { createCatalog } from '../catalog'
 import { formatPrice } from '../money'
 
 const props = defineProps<{
   monasteryId: number
+  accessToken: string
   categoryId?: number
   revision: number
   removingBookId?: number
@@ -25,13 +21,20 @@ const query = ref('')
 const searching = ref(false)
 const { books, loading, error, hasMore, loadMore, reset, dispose } =
   createCatalog((options) =>
-    getBooks(props.monasteryId, props.categoryId, options),
+    getManagerBooks(props.monasteryId, props.accessToken, {
+      ...options,
+      categoryId: props.categoryId,
+    }),
   )
-const memberships = ref(new Map<number, Category[] | null>())
 let timer: ReturnType<typeof setTimeout> | undefined
-let controller: AbortController | undefined
 watch(
-  [() => props.categoryId, () => props.revision, query],
+  [
+    () => props.monasteryId,
+    () => props.accessToken,
+    () => props.categoryId,
+    () => props.revision,
+    query,
+  ],
   () => {
     clearTimeout(timer)
     void reset(query.value, false)
@@ -43,29 +46,8 @@ watch(
   },
   { immediate: true },
 )
-watch(books, async (rows) => {
-  controller?.abort()
-  const request = new AbortController()
-  controller = request
-  memberships.value = new Map()
-  await Promise.allSettled(
-    rows.map(async (book) => {
-      try {
-        const categories = await getCategoriesByBookId(
-          props.monasteryId,
-          book.id,
-          request.signal,
-        )
-        if (!request.signal.aborted) memberships.value.set(book.id, categories)
-      } catch {
-        if (!request.signal.aborted) memberships.value.set(book.id, null)
-      }
-    }),
-  )
-})
 onUnmounted(() => {
   clearTimeout(timer)
-  controller?.abort()
   dispose()
 })
 </script>
@@ -109,18 +91,12 @@ onUnmounted(() => {
             </td>
             <td>{{ formatPrice(book.price) }}</td>
             <td>
-              <span v-if="!memberships.has(book.id)">Loading…</span>
-              <span v-else-if="memberships.get(book.id) === null"
-                >Could not load categories.</span
-              >
-              <span
-                v-else-if="!memberships.get(book.id)?.length"
-                class="management-muted"
+              <span v-if="!book.categories.length" class="management-muted"
                 >Uncategorized</span
               >
               <div v-else class="category-tags">
                 <span
-                  v-for="category in memberships.get(book.id)"
+                  v-for="category in book.categories"
                   :key="category.id"
                   class="category-tag"
                   >{{ category.name }}</span

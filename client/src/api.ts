@@ -56,6 +56,32 @@ export type Category = {
   name: string
 }
 
+export type BookResponse = {
+  id: number
+  name: string
+  description: string
+  price: number
+  monastery_id: number
+}
+
+export type ManagerBookResponse = BookResponse & {
+  created_by: string | null
+  created_at: string
+  categories: {
+    Id: number
+    Name: string
+    MonasteryId: number
+    CreatedBy: string | null
+    CreatedAt: string
+  }[]
+}
+
+export type ManagerBook = Book & {
+  created_by: string | null
+  created_at: string
+  categories: Category[]
+}
+
 export type CreateBookRequest = {
   name: string
   description: string
@@ -67,7 +93,7 @@ export async function createBook(
   book: CreateBookRequest,
   accessToken: string,
 ) {
-  const payload = await request<unknown>(`/monasteries/${monasteryId}/books`, {
+  const payload = await request<BookResponse>(`/monasteries/${monasteryId}/books`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${accessToken}` },
     body: JSON.stringify(book),
@@ -81,7 +107,7 @@ export async function updateBook(
   book: CreateBookRequest,
   accessToken: string,
 ) {
-  const payload = await request<unknown>(
+  const payload = await request<BookResponse>(
     `/monasteries/${monasteryId}/books/${bookId}`,
     {
       method: 'PUT',
@@ -104,13 +130,7 @@ export function deleteBook(
 }
 
 function bookFromResponse(value: unknown, monasteryId: number): Book {
-  const book = value as {
-    id: number
-    name: string
-    description: string
-    price: number
-    monastery_id: number
-  } | null
+  const book = value as BookResponse | null
   if (
     !book ||
     !Number.isSafeInteger(book.id) ||
@@ -349,7 +369,7 @@ export async function getBooks(
   const params = new URLSearchParams({ limit: String(options.limit ?? 20) })
   if (options.cursor !== undefined) params.set('cursor', options.cursor)
   if (options.query?.trim()) params.set('q', options.query.trim())
-  const payload = await request<BookPage>(`${path}?${params}`, {
+  const payload = await request<Paginated<BookResponse>>(`${path}?${params}`, {
     signal: options.signal,
   })
   if (
@@ -366,8 +386,72 @@ export async function getBooks(
   ) {
     throw new Error('The server returned an unexpected book page.')
   }
-  const books = payload.data.map((value) => bookFromResponse(value, monasteryId))
+  const books = payload.data.map((value) =>
+    bookFromResponse(value, monasteryId),
+  )
   return { data: books, pagination: payload.pagination }
+}
+
+export async function getManagerBooks(
+  monasteryId: number,
+  accessToken: string,
+  options: BookListOptions & { categoryId?: number } = {},
+): Promise<Paginated<ManagerBook>> {
+  const params = new URLSearchParams({ limit: String(options.limit ?? 20) })
+  if (options.cursor !== undefined) params.set('cursor', options.cursor)
+  if (options.query?.trim()) params.set('q', options.query.trim())
+  if (options.categoryId !== undefined)
+    params.set('category_id', String(options.categoryId))
+  const page = await request<Paginated<ManagerBookResponse>>(
+    `/manager/books?${params}`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: options.signal,
+    },
+  )
+  if (
+    !Array.isArray(page?.data) ||
+    typeof page.pagination?.hasMore !== 'boolean' ||
+    !(
+      page.pagination.nextCursor === null ||
+      (typeof page.pagination.nextCursor === 'string' &&
+        page.pagination.nextCursor.length > 0)
+    ) ||
+    (page.pagination.hasMore &&
+      (!page.data.length ||
+        !page.pagination.nextCursor ||
+        page.pagination.nextCursor === options.cursor))
+  ) {
+    throw new Error('The server returned an invalid manager book page.')
+  }
+  return {
+    pagination: page.pagination,
+    data: page.data.map((value) => {
+      const book = bookFromResponse(value, monasteryId)
+      if (
+        !(value.created_by === null || typeof value.created_by === 'string') ||
+        typeof value.created_at !== 'string' ||
+        !Array.isArray(value.categories)
+      ) {
+        throw new Error('The server returned an invalid manager book.')
+      }
+      const categories = categoriesFromResponse(value.categories, monasteryId)
+      if (
+        options.categoryId !== undefined &&
+        !categories.some((category) => category.id === options.categoryId)
+      ) {
+        throw new Error(
+          'The server returned a book outside the selected category.',
+        )
+      }
+      return {
+        ...book,
+        created_by: value.created_by,
+        created_at: value.created_at,
+        categories,
+      }
+    }),
+  }
 }
 
 export async function getCategories(
