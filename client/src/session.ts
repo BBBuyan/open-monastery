@@ -45,6 +45,14 @@ export function canManageReadings(session: Session | null) {
   )
 }
 
+export function canCreateBook(session: Session | null, monasteryId: number) {
+  return session?.role === 'manager' && session.monasteryId === monasteryId
+}
+
+export function canManageBooks(session: Session | null) {
+  return session?.role === 'manager' && !!session.monasteryId
+}
+
 export function readSession(): Session | null {
   try {
     const saved = sessionStorage.getItem(storageKey)

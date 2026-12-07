@@ -126,6 +126,57 @@ func (r *BookRepository) Add(
 	return nil
 }
 
+func (r *BookRepository) Update(
+	ctx context.Context,
+	book *models.Book,
+) error {
+	result, err := r.db.ExecContext(
+		ctx,
+		`UPDATE book SET name = ?, description = ?, price = ? WHERE monastery_id = ? AND id = ?`,
+		book.Name,
+		book.Description,
+		book.Price,
+		book.MonasteryId,
+		book.Id,
+	)
+	if err != nil {
+		return translateWriteError("update book", err)
+	}
+	updated, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("get number of updated books: %w", err)
+	}
+	if updated == 0 {
+		// MySQL also reports zero when the values have not changed.
+		_, err := r.FindById(ctx, book.MonasteryId, book.Id)
+		return err
+	}
+	return nil
+}
+
+func (r *BookRepository) Delete(
+	ctx context.Context,
+	monasteryID, bookID int64,
+) error {
+	result, err := r.db.ExecContext(
+		ctx,
+		`DELETE FROM book WHERE monastery_id = ? AND id = ?`,
+		monasteryID,
+		bookID,
+	)
+	if err != nil {
+		return translateWriteError("delete book", err)
+	}
+	deleted, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("get number of deleted books: %w", err)
+	}
+	if deleted == 0 {
+		return apperr.NewNotFound("book not found", nil)
+	}
+	return nil
+}
+
 func (r *BookRepository) GetCategories(
 	ctx context.Context,
 	monasteryID, bookID int64,

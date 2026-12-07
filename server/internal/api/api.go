@@ -33,8 +33,18 @@ func addBook(
 	}
 	authAPI.POST(
 		"/monasteries/:id/books",
-		withProblemDetails(middlewares.RequireRole(enums.Manager, enums.Admin)),
+		withProblemDetails(middlewares.RequireRole(enums.Manager)),
 		withProblemDetails(bookHandler.AddBook),
+	)
+	authAPI.PUT(
+		"/monasteries/:id/books/:bookId",
+		withProblemDetails(middlewares.RequireRole(enums.Manager)),
+		withProblemDetails(bookHandler.UpdateBook),
+	)
+	authAPI.DELETE(
+		"/monasteries/:id/books/:bookId",
+		withProblemDetails(middlewares.RequireRole(enums.Manager)),
+		withProblemDetails(bookHandler.DeleteBook),
 	)
 }
 func addCategory(
@@ -51,9 +61,10 @@ func addCategory(
 		categories.GET("/:categoryId/books", withProblemDetails(categoryHandler.GetBooksByCategoryId))
 	}
 	authCategories := authAPI.Group("/monasteries/:id/categories",
-		withProblemDetails(middlewares.RequireRole(enums.Manager, enums.Admin)))
+		withProblemDetails(middlewares.RequireRole(enums.Manager)))
 	authCategories.POST("", withProblemDetails(categoryHandler.AddCategory))
 	authCategories.POST("/:categoryId/books", withProblemDetails(categoryHandler.AddBook))
+	authCategories.DELETE("/:categoryId/books/:bookId", withProblemDetails(categoryHandler.RemoveBook))
 }
 
 func addMonastery(
@@ -93,6 +104,7 @@ func addManager(db *sql.DB, authApi *gin.RouterGroup) {
 	managerHandler := controllers.NewManagerController(managerService)
 	manager := authApi.Group("/manager",
 		withProblemDetails(middlewares.RequireRole(enums.Manager)))
+	manager.GET("/books", withProblemDetails(managerHandler.GetBooks))
 	manager.GET("/readings", withProblemDetails(managerHandler.GetReadings))
 	manager.GET("/readings/:readingId", withProblemDetails(managerHandler.GetReading))
 	manager.POST("/readings/:readingId/assign", withProblemDetails(managerHandler.AssignReading))

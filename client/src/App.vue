@@ -5,10 +5,12 @@ import Basket from './components/Basket.vue'
 import UserProfile from './components/UserProfile.vue'
 import PrayerRequests from './components/PrayerRequests.vue'
 import ReadingManagement from './components/ReadingManagement.vue'
+import BookManagement from './components/BookManagement.vue'
 import ProfileMenu from './components/ProfileMenu.vue'
 import LoginPage from './components/LoginPage.vue'
 import {
   canManageReadings,
+  canManageBooks,
   readSession,
   saveSession,
   type Session,
@@ -19,6 +21,7 @@ import { useTheme } from './theme'
 import { monasteryIdFromHash } from './monasteries'
 const { theme, toggle: toggleTheme } = useTheme()
 const session = ref(readSession())
+const catalogRevision = ref(0)
 const registeredEmail = ref('')
 const returnAfterLogin = ref<string>()
 function checkoutLogin() {
@@ -49,7 +52,8 @@ function expireSession() {
   if (
     active.value === 'profile' ||
     active.value === 'requests' ||
-    active.value === 'management'
+    active.value === 'management' ||
+    active.value === 'books'
   ) {
     location.hash = '#login'
   }
@@ -57,6 +61,8 @@ function expireSession() {
 
 const { count: basketCount, total: basketTotal, announcement } = basket
 function pageFromHash() {
+  if (/^#book-management(?:\/categories(?:\/\d+)?)?$/.test(location.hash))
+    return 'books'
   if (location.hash === '#reading-management') return 'management'
   if (location.hash === '#login') return 'login'
   if (location.hash === '#signup') return 'signup'
@@ -98,7 +104,8 @@ async function sync() {
     !session.value &&
     (active.value === 'profile' ||
       active.value === 'requests' ||
-      active.value === 'management')
+      active.value === 'management' ||
+      active.value === 'books')
   ) {
     active.value = 'login'
     history.replaceState(null, '', '#login')
@@ -109,7 +116,7 @@ async function sync() {
   document.title =
     active.value === 'home'
       ? 'Open Monastery'
-      : `${active.value === 'login' ? 'Log in' : active.value === 'signup' ? 'Sign up' : active.value === 'management' ? 'Reading Management' : active.value === 'requests' ? (requestId.value ? `Prayer request #${requestId.value}` : 'My Readings') : active.value === 'profile' ? 'Profile' : active.value === 'basket' ? 'Basket' : 'Checkout'} · Open Monastery`
+      : `${active.value === 'login' ? 'Log in' : active.value === 'signup' ? 'Sign up' : active.value === 'books' ? 'Book Management' : active.value === 'management' ? 'Reading Management' : active.value === 'requests' ? (requestId.value ? `Prayer request #${requestId.value}` : 'My Readings') : active.value === 'profile' ? 'Profile' : active.value === 'basket' ? 'Basket' : 'Checkout'} · Open Monastery`
   await nextTick()
   if (
     active.value === 'home' &&
@@ -192,6 +199,7 @@ onUnmounted(() => window.removeEventListener('hashchange', sync))
           </a>
           <ProfileMenu
             :can-manage="canManageReadings(session)"
+            :can-manage-books="canManageBooks(session)"
             :theme="theme"
             :active="active"
             :logged-in="session !== null"
@@ -233,8 +241,12 @@ onUnmounted(() => window.removeEventListener('hashchange', sync))
         tabindex="-1"
         aria-label="Book catalog"
       >
-        <KeepAlive>
-          <Monasteries v-if="active === 'home'" :selected-id="monasteryId" />
+        <KeepAlive :max="1">
+          <Monasteries
+            v-if="active === 'home'"
+            :key="catalogRevision"
+            :selected-id="monasteryId"
+          />
         </KeepAlive>
       </section>
       <div
@@ -251,6 +263,20 @@ onUnmounted(() => window.removeEventListener('hashchange', sync))
       </div>
       <div v-else-if="active === 'profile' && session" class="catalog-view">
         <UserProfile :email="session.email" />
+      </div>
+      <div v-else-if="active === 'books' && session" class="catalog-view">
+        <BookManagement
+          v-if="canManageBooks(session)"
+          :key="session.accessToken"
+          :session="session"
+          @session-expired="expireSession"
+          @changed="catalogRevision++"
+        />
+        <section v-else class="state-panel">
+          <h1>Book management is unavailable</h1>
+          <p>A manager account linked to a monastery is required.</p>
+          <a class="button secondary" href="#readings">Browse books</a>
+        </section>
       </div>
       <div v-else-if="active === 'management' && session" class="catalog-view">
         <ReadingManagement

@@ -15,6 +15,8 @@ type BookRepository interface {
 		options appmodels.ListOptions,
 	) ([]*models.Book, error)
 	Add(ctx context.Context, book *models.Book) error
+	Update(ctx context.Context, book *models.Book) error
+	Delete(ctx context.Context, monasteryID, bookID int64) error
 	GetCategories(
 		ctx context.Context,
 		monasteryID int64,

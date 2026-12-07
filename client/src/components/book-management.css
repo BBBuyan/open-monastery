@@ -1,0 +1,228 @@
+.book-management {
+  width: 100%;
+}
+.management-tabs {
+  display: flex;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 1.5rem;
+}
+.management-tabs a {
+  padding: 0.8rem 1.2rem;
+  color: var(--muted);
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+}
+.management-tabs a[aria-current],
+.management-category-list a[aria-current] {
+  color: var(--content);
+  background: var(--grouped);
+}
+.management-tabs a[aria-current] {
+  border-bottom-color: var(--accent);
+}
+.management-section-heading,
+.management-notice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.management-section-heading h2,
+.management-section-heading h3 {
+  margin: 0;
+}
+.management-notice {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+.management-search {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.management-search input,
+.catalog-dialog input:not([type='checkbox']) {
+  width: 100%;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--grouped);
+  color: var(--content);
+  font: inherit;
+}
+.book-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  margin-bottom: 1rem;
+}
+.book-management-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.book-management-table th,
+.book-management-table td {
+  padding: 1rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.book-management-table th {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.book-management-table small,
+.assignment-choice small {
+  display: block;
+  margin-top: 0.35rem;
+  color: var(--muted);
+}
+.category-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.category-tag {
+  background: var(--grouped);
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.8125rem;
+}
+.management-muted {
+  color: var(--muted);
+}
+.management-book-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  width: max-content;
+  gap: 0.5rem;
+}
+.book-management .button.danger-link {
+  color: #e05252;
+}
+.management-book-actions .management-icon-button {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  flex-shrink: 0;
+}
+.management-icon-button svg {
+  display: block;
+}
+.catalog-dialog .button.danger {
+  background: #b42318;
+  color: #fff;
+  border-color: #b42318;
+}
+.catalog-dialog .button.danger:hover:not(:disabled) {
+  background: #912018;
+}
+.management-category-layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 230px) minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+.management-category-content {
+  min-width: 0;
+}
+.management-category-list {
+  display: grid;
+  gap: 0.3rem;
+  max-height: 60dvh;
+  overflow-y: auto;
+}
+.management-category-list a {
+  padding: 0.8rem;
+  color: var(--content);
+  text-decoration: none;
+  border-radius: 0.6rem;
+  overflow-wrap: anywhere;
+}
+.management-category-list a:hover {
+  background: var(--grouped);
+}
+.catalog-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(600px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  padding: 2rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+  color: var(--content);
+}
+.catalog-dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+.catalog-dialog form {
+  display: grid;
+  gap: 1rem;
+}
+.catalog-dialog h2,
+.catalog-dialog p {
+  margin: 0;
+}
+.catalog-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+}
+.assignment-choices {
+  max-height: 40dvh;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+.assignment-choices > p,
+.assignment-choices > div,
+.assignment-choices > button {
+  margin: 1rem;
+}
+.assignment-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.9rem 1rem;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.assignment-choice input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+.assignment-choice span {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 850px) {
+  .management-category-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .management-category-list {
+    max-height: 220px;
+  }
+}
+@media (max-width: 640px) {
+  .catalog-dialog {
+    padding: 1.25rem;
+  }
+  .book-management-table th,
+  .book-management-table td {
+    padding: 0.75rem 0.5rem;
+  }
+}

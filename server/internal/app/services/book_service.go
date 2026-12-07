@@ -58,14 +58,15 @@ func (s *BookService) GetBooks(
 
 func (s *BookService) CreateBook(
 	ctx context.Context,
+	monasteryID int64,
 	cmd commands.CreateBookCommand,
 	actor appmodels.Actor,
 ) (*models.Book, error) {
 	if actor.Role != enums.Manager {
 		return nil, apperr.NewForbidden("forbidden")
 	}
-	if actor.MonasteryId == nil {
-		return nil, apperr.NewBadRequest("user has no monastery id", nil)
+	if actor.MonasteryId == nil || *actor.MonasteryId != monasteryID {
+		return nil, apperr.NewForbidden("forbidden")
 	}
 	book := models.NewBook(
 		cmd.Name,
@@ -91,4 +92,43 @@ func (s *BookService) GetBookCategories(
 	}
 
 	return categories, nil
+}
+
+func (s *BookService) UpdateBook(
+	ctx context.Context,
+	monasteryID, bookID int64,
+	cmd commands.UpdateBookCommand,
+	actor appmodels.Actor,
+) (*models.Book, error) {
+	if actor.Role != enums.Manager {
+		return nil, apperr.NewForbidden("forbidden")
+	}
+	if actor.MonasteryId == nil || *actor.MonasteryId != monasteryID {
+		return nil, apperr.NewForbidden("forbidden")
+	}
+	book, err := s.repo.FindById(ctx, monasteryID, bookID)
+	if err != nil {
+		return nil, err
+	}
+	book.Name = cmd.Name
+	book.Description = cmd.Desc
+	book.Price = cmd.Price
+	if err := s.repo.Update(ctx, book); err != nil {
+		return nil, err
+	}
+	return book, nil
+}
+
+func (s *BookService) DeleteBook(
+	ctx context.Context,
+	monasteryID, bookID int64,
+	actor appmodels.Actor,
+) error {
+	if actor.Role != enums.Manager {
+		return apperr.NewForbidden("forbidden")
+	}
+	if actor.MonasteryId == nil || *actor.MonasteryId != monasteryID {
+		return apperr.NewForbidden("forbidden")
+	}
+	return s.repo.Delete(ctx, monasteryID, bookID)
 }

@@ -33,7 +33,7 @@ func NewBookController(service *services.BookService) *BookController {
 //	@Accept		json
 //	@Produce	json,application/problem+json
 //	@Param		id	path		int	true	"Monastery ID"
-//	@Success	200	{object}	models.Book
+//	@Success	200	{object}	dtos.BookResponse
 //	@Failure	400	{object}	apimodels.ProblemDetails
 //	@Failure	404	{object}	apimodels.ProblemDetails
 //	@Router		/monasteries/{id}/books/{bookId} [get]
@@ -54,7 +54,7 @@ func (h *BookController) GetBook(
 		return err
 	}
 
-	c.JSON(http.StatusOK, result)
+	c.JSON(http.StatusOK, dtos.NewBookResponse(result))
 	return nil
 }
 
@@ -67,7 +67,7 @@ func (h *BookController) GetBook(
 //	@Param		cursor	query		string	false	"Last book ID from the previous page"
 //	@Param		q		query		string	false	"Search name or description"
 //	@Param		id		path		int		true	"Monastery ID"
-//	@Success	200		{object}	appmodels.Paginated[models.Book]
+//	@Success	200		{object}	appmodels.Paginated[dtos.BookResponse]
 //	@Failure	400		{object}	apimodels.ProblemDetails
 //	@Failure	500		{object}	apimodels.ProblemDetails
 //	@Router		/monasteries/{id}/books [get]
@@ -88,21 +88,21 @@ func (h *BookController) GetBooks(
 		return err
 	}
 
-	c.JSON(http.StatusOK, books)
+	c.JSON(http.StatusOK, dtos.NewBookPageResponse(books))
 	return nil
 }
 
 // AddBook creates a book in the specified monastery.
 //
 //	@Summary		Create a book
-//	@Description	Requires the Manager role for this monastery or the Admin role.
+//	@Description	Requires the Manager role for this monastery.
 //	@Tags			books
 //	@Security		BearerAuth
 //	@Accept			json
 //	@Produce		json,application/problem+json
 //	@Param			book	body		dtos.CreateBookRequest	true	"Book to create"
 //	@Param			id		path		int						true	"Monastery ID"
-//	@Success		201		{object}	models.Book
+//	@Success		201		{object}	dtos.BookResponse
 //	@Failure		400		{object}	apimodels.ProblemDetails
 //	@Failure		401		{object}	apimodels.ProblemDetails
 //	@Failure		403		{object}	apimodels.ProblemDetails
@@ -112,6 +112,10 @@ func (h *BookController) GetBooks(
 func (h *BookController) AddBook(
 	c *gin.Context,
 ) error {
+	var uri dtos.BooksURI
+	if err := c.ShouldBindUri(&uri); err != nil {
+		return apperr.NewBadRequest("invalid.uri", err)
+	}
 	var req dtos.CreateBookRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		return err
@@ -127,13 +131,102 @@ func (h *BookController) AddBook(
 	}
 	result, err := h.service.CreateBook(
 		c.Request.Context(),
+		uri.MonasteryId,
 		cmd,
 		*actor,
 	)
 	if err != nil {
 		return err
 	}
-	c.JSON(http.StatusCreated, result)
+	c.JSON(http.StatusCreated, dtos.NewBookResponse(result))
+	return nil
+}
+
+// UpdateBook updates a book in the specified monastery.
+//
+//	@Summary		Update a book
+//	@Description	Requires the Manager role for this monastery. Replaces the name, description, and price.
+//	@Tags			books
+//	@Security		BearerAuth
+//	@Accept			json
+//	@Produce		json,application/problem+json
+//	@Param			id		path		int						true	"Monastery ID"
+//	@Param			bookId	path		int						true	"Book ID"
+//	@Param			book	body		dtos.UpdateBookRequest	true	"Book to update"
+//	@Success		200		{object}	dtos.BookResponse
+//	@Failure		400		{object}	apimodels.ProblemDetails
+//	@Failure		401		{object}	apimodels.ProblemDetails
+//	@Failure		403		{object}	apimodels.ProblemDetails
+//	@Failure		404		{object}	apimodels.ProblemDetails
+//	@Failure		500		{object}	apimodels.ProblemDetails
+//	@Router			/monasteries/{id}/books/{bookId} [put]
+func (h *BookController) UpdateBook(c *gin.Context) error {
+	var uri dtos.BookURI
+	if err := c.ShouldBindUri(&uri); err != nil {
+		return apperr.NewBadRequest("invalid.uri", err)
+	}
+	var req dtos.UpdateBookRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		return apperr.NewBadRequest("invalid.body", err)
+	}
+	actor, err := middlewares.AuthenticatedActor(c)
+	if err != nil {
+		return err
+	}
+	cmd := commands.UpdateBookCommand{
+		Name:  req.Name,
+		Desc:  req.Description,
+		Price: req.Price,
+	}
+	result, err := h.service.UpdateBook(
+		c.Request.Context(),
+		uri.MonasteryId,
+		uri.BookId,
+		cmd,
+		*actor,
+	)
+	if err != nil {
+		return err
+	}
+	c.JSON(http.StatusOK, dtos.NewBookResponse(result))
+	return nil
+}
+
+// DeleteBook deletes a book from the specified monastery.
+//
+//	@Summary		Delete a book
+//	@Description	Requires the Manager role for this monastery. Books referenced by other entities cannot be deleted.
+//	@Tags			books
+//	@Security		BearerAuth
+//	@Produce		application/problem+json
+//	@Param			id		path	int	true	"Monastery ID"
+//	@Param			bookId	path	int	true	"Book ID"
+//	@Success		204		"Book deleted"
+//	@Failure		400		{object}	apimodels.ProblemDetails
+//	@Failure		401		{object}	apimodels.ProblemDetails
+//	@Failure		403		{object}	apimodels.ProblemDetails
+//	@Failure		404		{object}	apimodels.ProblemDetails
+//	@Failure		422		{object}	apimodels.ProblemDetails
+//	@Failure		500		{object}	apimodels.ProblemDetails
+//	@Router			/monasteries/{id}/books/{bookId} [delete]
+func (h *BookController) DeleteBook(c *gin.Context) error {
+	var uri dtos.BookURI
+	if err := c.ShouldBindUri(&uri); err != nil {
+		return apperr.NewBadRequest("invalid.uri", err)
+	}
+	actor, err := middlewares.AuthenticatedActor(c)
+	if err != nil {
+		return err
+	}
+	if err := h.service.DeleteBook(
+		c.Request.Context(),
+		uri.MonasteryId,
+		uri.BookId,
+		*actor,
+	); err != nil {
+		return err
+	}
+	c.Status(http.StatusNoContent)
 	return nil
 }
 

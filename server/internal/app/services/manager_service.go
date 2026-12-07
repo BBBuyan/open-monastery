@@ -19,6 +19,36 @@ func NewManagerService(repo abstractions.ManagerRepository) *ManagerService {
 	return &ManagerService{repo: repo}
 }
 
+func (s *ManagerService) GetBooks(
+	ctx context.Context,
+	actor appmodels.Actor,
+	opts appmodels.ListOptions,
+	categoryID *int64,
+) (*appmodels.Paginated[*appmodels.BookWithCategories], error) {
+	monasteryID, err := s.monasteryID(actor)
+	if err != nil {
+		return nil, err
+	}
+	opts, err = opts.Normalize()
+	if err != nil {
+		return nil, err
+	}
+	if categoryID != nil && *categoryID <= 0 {
+		return nil, apperr.NewBadRequest("category.invalid_id", nil)
+	}
+	books, err := s.repo.GetBooks(ctx, monasteryID, opts, categoryID)
+	if err != nil {
+		return nil, err
+	}
+	var cursor *appmodels.Cursor
+	hasMore := len(books) > opts.Limit
+	if hasMore {
+		books = books[:opts.Limit]
+		cursor = &appmodels.Cursor{ID: books[len(books)-1].Id}
+	}
+	return appmodels.ToPage(books, hasMore, cursor), nil
+}
+
 func (s *ManagerService) GetMonks(
 	ctx context.Context,
 	actor appmodels.Actor,

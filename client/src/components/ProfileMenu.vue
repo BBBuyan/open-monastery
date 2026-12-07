@@ -6,6 +6,7 @@ defineProps<{
   active: string
   loggedIn: boolean
   canManage?: boolean
+  canManageBooks?: boolean
 }>()
 const emit = defineEmits<{ toggleTheme: []; signOut: [] }>()
 const disclosure = ref<HTMLDetailsElement>()
@@ -91,6 +92,13 @@ onUnmounted(() => document.removeEventListener('pointerdown', outside))
           :aria-current="active === 'management' ? 'page' : undefined"
           @click="close"
           >Reading Management</a
+        >
+        <a
+          v-if="canManageBooks"
+          href="#book-management"
+          :aria-current="active === 'books' ? 'page' : undefined"
+          @click="close"
+          >Book Management</a
         >
       </nav>
       <button v-if="loggedIn" type="button" @click="endSession">

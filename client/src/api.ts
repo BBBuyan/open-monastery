@@ -56,6 +56,102 @@ export type Category = {
   name: string
 }
 
+export type BookResponse = {
+  id: number
+  name: string
+  description: string
+  price: number
+  monastery_id: number
+}
+
+export type ManagerBookResponse = BookResponse & {
+  created_by: string | null
+  created_at: string
+  categories: {
+    Id: number
+    Name: string
+    MonasteryId: number
+    CreatedBy: string | null
+    CreatedAt: string
+  }[]
+}
+
+export type ManagerBook = Book & {
+  created_by: string | null
+  created_at: string
+  categories: Category[]
+}
+
+export type CreateBookRequest = {
+  name: string
+  description: string
+  price: number
+}
+
+export async function createBook(
+  monasteryId: number,
+  book: CreateBookRequest,
+  accessToken: string,
+) {
+  const payload = await request<BookResponse>(`/monasteries/${monasteryId}/books`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(book),
+  })
+  return bookFromResponse(payload, monasteryId)
+}
+
+export async function updateBook(
+  monasteryId: number,
+  bookId: number,
+  book: CreateBookRequest,
+  accessToken: string,
+) {
+  const payload = await request<BookResponse>(
+    `/monasteries/${monasteryId}/books/${bookId}`,
+    {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(book),
+    },
+  )
+  return bookFromResponse(payload, monasteryId)
+}
+
+export function deleteBook(
+  monasteryId: number,
+  bookId: number,
+  accessToken: string,
+) {
+  return request<void>(`/monasteries/${monasteryId}/books/${bookId}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+}
+
+function bookFromResponse(value: unknown, monasteryId: number): Book {
+  const book = value as BookResponse | null
+  if (
+    !book ||
+    !Number.isSafeInteger(book.id) ||
+    book.id <= 0 ||
+    book.monastery_id !== monasteryId ||
+    typeof book.name !== 'string' ||
+    typeof book.description !== 'string' ||
+    !Number.isSafeInteger(book.price) ||
+    book.price < 0
+  ) {
+    throw new Error('The server returned an invalid book.')
+  }
+  return {
+    id: book.id,
+    name: book.name,
+    description: book.description,
+    price: book.price,
+    monasteryId: String(monasteryId),
+  }
+}
+
 export type ReadingStatus = 'pending' | 'scheduled' | 'cancelled' | 'refunded'
 
 // A request for monks to recite a prayer, rather than a text-reading session.
@@ -273,7 +369,7 @@ export async function getBooks(
   const params = new URLSearchParams({ limit: String(options.limit ?? 20) })
   if (options.cursor !== undefined) params.set('cursor', options.cursor)
   if (options.query?.trim()) params.set('q', options.query.trim())
-  const payload = await request<BookPage>(`${path}?${params}`, {
+  const payload = await request<Paginated<BookResponse>>(`${path}?${params}`, {
     signal: options.signal,
   })
   if (
@@ -290,35 +386,72 @@ export async function getBooks(
   ) {
     throw new Error('The server returned an unexpected book page.')
   }
-  const books = payload.data.map((value) => {
-    const book = value as unknown as {
-      Id: number
-      Name: string
-      Description: string
-      Price: number
-      MonasteryId: number
-    } | null
-    if (
-      !book ||
-      !Number.isSafeInteger(book.Id) ||
-      book.Id <= 0 ||
-      book.MonasteryId !== monasteryId ||
-      typeof book.Name !== 'string' ||
-      typeof book.Description !== 'string' ||
-      !Number.isSafeInteger(book.Price) ||
-      book.Price < 0
-    ) {
-      throw new Error('The server returned an invalid book ID.')
-    }
-    return {
-      id: book.Id,
-      name: book.Name,
-      description: book.Description,
-      price: book.Price,
-      monasteryId: String(monasteryId),
-    }
-  })
+  const books = payload.data.map((value) =>
+    bookFromResponse(value, monasteryId),
+  )
   return { data: books, pagination: payload.pagination }
+}
+
+export async function getManagerBooks(
+  monasteryId: number,
+  accessToken: string,
+  options: BookListOptions & { categoryId?: number } = {},
+): Promise<Paginated<ManagerBook>> {
+  const params = new URLSearchParams({ limit: String(options.limit ?? 20) })
+  if (options.cursor !== undefined) params.set('cursor', options.cursor)
+  if (options.query?.trim()) params.set('q', options.query.trim())
+  if (options.categoryId !== undefined)
+    params.set('category_id', String(options.categoryId))
+  const page = await request<Paginated<ManagerBookResponse>>(
+    `/manager/books?${params}`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: options.signal,
+    },
+  )
+  if (
+    !Array.isArray(page?.data) ||
+    typeof page.pagination?.hasMore !== 'boolean' ||
+    !(
+      page.pagination.nextCursor === null ||
+      (typeof page.pagination.nextCursor === 'string' &&
+        page.pagination.nextCursor.length > 0)
+    ) ||
+    (page.pagination.hasMore &&
+      (!page.data.length ||
+        !page.pagination.nextCursor ||
+        page.pagination.nextCursor === options.cursor))
+  ) {
+    throw new Error('The server returned an invalid manager book page.')
+  }
+  return {
+    pagination: page.pagination,
+    data: page.data.map((value) => {
+      const book = bookFromResponse(value, monasteryId)
+      if (
+        !(value.created_by === null || typeof value.created_by === 'string') ||
+        typeof value.created_at !== 'string' ||
+        !Array.isArray(value.categories)
+      ) {
+        throw new Error('The server returned an invalid manager book.')
+      }
+      const categories = categoriesFromResponse(value.categories, monasteryId)
+      if (
+        options.categoryId !== undefined &&
+        !categories.some((category) => category.id === options.categoryId)
+      ) {
+        throw new Error(
+          'The server returned a book outside the selected category.',
+        )
+      }
+      return {
+        ...book,
+        created_by: value.created_by,
+        created_at: value.created_at,
+        categories,
+      }
+    }),
+  }
 }
 
 export async function getCategories(
@@ -329,6 +462,13 @@ export async function getCategories(
     `/monasteries/${monasteryId}/categories`,
     { signal },
   )
+  return categoriesFromResponse(payload, monasteryId)
+}
+
+function categoriesFromResponse(
+  payload: unknown,
+  monasteryId: number,
+): Category[] {
   if (payload === null) return []
   return pickCollection(payload, 'categories').map((value) => {
     const category = value as {
@@ -351,10 +491,62 @@ export async function getCategories(
 }
 
 export async function getCategoriesByBookId(
+  monasteryId: number,
   bookId: number,
+  signal?: AbortSignal,
 ): Promise<Category[]> {
-  const payload = await request<unknown>(`/books/${bookId}/categories`)
-  return pickCollection(payload, 'categories') as Category[]
+  const payload = await request<unknown>(
+    `/monasteries/${monasteryId}/books/${bookId}/categories`,
+    { signal },
+  )
+  return categoriesFromResponse(payload, monasteryId)
+}
+
+export async function createCategory(
+  monasteryId: number,
+  name: string,
+  accessToken: string,
+): Promise<Category> {
+  const payload = await request<unknown>(
+    `/monasteries/${monasteryId}/categories`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ name }),
+    },
+  )
+  return categoriesFromResponse([payload], monasteryId)[0]!
+}
+
+export function addBookToCategory(
+  monasteryId: number,
+  categoryId: number,
+  bookId: number,
+  accessToken: string,
+) {
+  return request<void>(
+    `/monasteries/${monasteryId}/categories/${categoryId}/books`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ book_id: bookId }),
+    },
+  )
+}
+
+export function removeBookFromCategory(
+  monasteryId: number,
+  categoryId: number,
+  bookId: number,
+  accessToken: string,
+) {
+  return request<void>(
+    `/monasteries/${monasteryId}/categories/${categoryId}/books/${bookId}`,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+  )
 }
 
 export function getUser(id: number): Promise<User> {
@@ -536,13 +728,13 @@ export async function getReadingBookName(
   const key = `${reading.monastery_id}/${reading.book_id}`
   if (bookNames.has(key)) return bookNames.get(key)!
   try {
-    const book = await request<{ Name: string }>(
+    const book = await request<{ name: string }>(
       `/monasteries/${reading.monastery_id}/books/${reading.book_id}`,
       { signal },
     )
-    if (typeof book.Name === 'string' && book.Name) {
-      bookNames.set(key, book.Name)
-      return book.Name
+    if (typeof book.name === 'string' && book.name) {
+      bookNames.set(key, book.name)
+      return book.name
     }
   } catch {
     /* Keep the reading visible if its book cannot be loaded. */

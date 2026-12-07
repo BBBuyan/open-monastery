@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"example.com/open-monastery/internal/app/abstractions"
@@ -22,6 +23,94 @@ var _ abstractions.ManagerRepository = (*ManagerRepository)(nil)
 
 func NewManagerRepository(db *sql.DB) *ManagerRepository {
 	return &ManagerRepository{db: db}
+}
+
+func (r *ManagerRepository) GetBooks(
+	ctx context.Context,
+	monasteryID int64,
+	opts appmodels.ListOptions,
+	categoryID *int64,
+) ([]*appmodels.BookWithCategories, error) {
+	query := `SELECT id, name, description, price, monastery_id, created_by, created_at
+		FROM book WHERE monastery_id = ? AND id > ?`
+	args := []any{monasteryID, opts.AfterId}
+	if categoryID != nil {
+		query += ` AND EXISTS (
+			SELECT 1 FROM category_book cb
+			JOIN category c ON c.id = cb.category_id AND c.monastery_id = book.monastery_id
+			WHERE cb.book_id = book.id AND c.id = ?
+		)`
+		args = append(args, *categoryID)
+	}
+	if opts.Search != "" {
+		query += ` AND (LOCATE(?, name) > 0 OR LOCATE(?, description) > 0)`
+		args = append(args, opts.Search, opts.Search)
+	}
+	query += " ORDER BY id LIMIT ?"
+	args = append(args, opts.Limit+1)
+	rows, err := r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("get manager books: %w", err)
+	}
+	defer rows.Close()
+	result := make([]*appmodels.BookWithCategories, 0)
+	booksByID := make(map[int64]*appmodels.BookWithCategories)
+	args = []any{monasteryID}
+	placeholders := make([]string, 0)
+	for rows.Next() {
+		var book models.Book
+		if err := rows.Scan(
+			&book.Id, &book.Name, &book.Description, &book.Price, &book.MonasteryId,
+			&book.CreatedBy, &book.CreatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan manager book: %w", err)
+		}
+		item := &appmodels.BookWithCategories{
+			Book:       &book,
+			Categories: make([]*models.Category, 0),
+		}
+		result = append(result, item)
+		booksByID[book.Id] = item
+		args = append(args, book.Id)
+		placeholders = append(placeholders, "?")
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate manager books: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("close manager books: %w", err)
+	}
+	if len(result) == 0 {
+		return result, nil
+	}
+	query = `
+		SELECT cb.book_id, c.id, c.name, c.monastery_id, c.created_by, c.created_at
+		FROM category_book cb
+		JOIN book b ON b.id = cb.book_id
+		JOIN category c ON c.id = cb.category_id AND c.monastery_id = b.monastery_id
+		WHERE b.monastery_id = ? AND cb.book_id IN (` + strings.Join(placeholders, ",") + `)
+		ORDER BY cb.book_id, c.id`
+	rows, err = r.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("get manager book categories: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var bookID int64
+		var category models.Category
+		if err := rows.Scan(
+			&bookID, &category.Id, &category.Name, &category.MonasteryId,
+			&category.CreatedBy, &category.CreatedAt,
+		); err != nil {
+			return nil, fmt.Errorf("scan manager book category: %w", err)
+		}
+		book := booksByID[bookID]
+		book.Categories = append(book.Categories, &category)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate manager book categories: %w", err)
+	}
+	return result, nil
 }
 
 func (r *ManagerRepository) GetReadings(
