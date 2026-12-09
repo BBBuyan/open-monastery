@@ -1,14 +1,28 @@
 .book-management {
   width: 100%;
 }
+.book-management .requests-heading {
+  margin-block: 0.75rem 1rem;
+}
+.book-management .requests-heading h1 {
+  margin-bottom: 0.25rem;
+  font-size: 1.5rem;
+}
+.book-management .requests-heading p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+.book-management .state-panel {
+  padding: 1rem;
+}
 .management-tabs {
   display: flex;
   gap: 0.5rem;
   border-bottom: 1px solid var(--line);
-  margin-bottom: 1.5rem;
+  margin-bottom: 0.85rem;
 }
 .management-tabs a {
-  padding: 0.8rem 1.2rem;
+  padding: 0.5rem 0.85rem;
   color: var(--muted);
   text-decoration: none;
   border-bottom: 3px solid transparent;
@@ -21,28 +35,95 @@
 .management-tabs a[aria-current] {
   border-bottom-color: var(--accent);
 }
-.management-section-heading,
-.management-notice {
+.management-section-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
+  gap: 0.65rem;
+  margin-bottom: 0.85rem;
 }
 .management-section-heading h2,
 .management-section-heading h3 {
   margin: 0;
+  font-size: 1.1rem;
 }
-.management-notice {
-  padding: 1rem;
+.management-section-heading .button {
+  min-height: 38px;
+  padding: 0.5rem 0.8rem;
+  font-size: 0.875rem;
+}
+.management-toast-region {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 100;
+  width: min(390px, calc(100vw - 2rem));
+  pointer-events: none;
+}
+.management-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.85rem 0.75rem 0.85rem 1rem;
   border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
   border-radius: 0.75rem;
+  background: var(--surface);
+  color: var(--content);
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.18);
+  pointer-events: auto;
+}
+.management-toast-content {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.management-toast-content p {
+  margin: 0;
+}
+.management-toast-content .button {
+  margin-top: 0.65rem;
+}
+.management-toast-dismiss {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.management-toast-dismiss:hover {
+  background: var(--grouped);
+  color: var(--content);
+}
+.management-toast-enter-active,
+.management-toast-leave-active {
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+}
+.management-toast-enter-from,
+.management-toast-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .management-toast-enter-active,
+  .management-toast-leave-active {
+    transition: none;
+  }
 }
 .management-search {
   display: grid;
-  gap: 0.6rem;
-  margin-bottom: 1rem;
+  gap: 0.35rem;
+  margin-bottom: 0.75rem;
   color: var(--muted);
   font-size: 0.875rem;
 }
@@ -61,6 +142,9 @@
   overflow-x: auto;
   margin-bottom: 1rem;
 }
+.management-search input {
+  padding: 0.6rem 0.75rem;
+}
 .book-management-table {
   width: 100%;
   border-collapse: collapse;
@@ -68,7 +152,7 @@
 }
 .book-management-table th,
 .book-management-table td {
-  padding: 1rem 0.75rem;
+  padding: 0.65rem 0.75rem;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
 }
@@ -127,7 +211,7 @@
 .management-category-layout {
   display: grid;
   grid-template-columns: minmax(180px, 230px) minmax(0, 1fr);
-  gap: 2rem;
+  gap: 1.25rem;
   align-items: start;
 }
 .management-category-content {
@@ -136,11 +220,11 @@
 .management-category-list {
   display: grid;
   gap: 0.3rem;
-  max-height: 60dvh;
+  max-height: 45dvh;
   overflow-y: auto;
 }
 .management-category-list a {
-  padding: 0.8rem;
+  padding: 0.55rem 0.75rem;
   color: var(--content);
   text-decoration: none;
   border-radius: 0.6rem;
@@ -223,6 +307,6 @@
   }
   .book-management-table th,
   .book-management-table td {
-    padding: 0.75rem 0.5rem;
+    padding: 0.6rem 0.5rem;
   }
 }

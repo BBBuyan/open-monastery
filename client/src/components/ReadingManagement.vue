@@ -247,12 +247,8 @@ onUnmounted(() => {
     <div class="requests-heading">
       <div>
         <h1 id="management-title">Reading Management</h1>
-        <p>
-          {{
-            manager
-              ? 'Review and assign readings in your monastery.'
-              : 'View readings assigned to you and claim pending readings in your monastery.'
-          }}
+        <p v-if="!manager">
+          View readings assigned to you and claim pending readings in your monastery.
         </p>
       </div>
       <button
@@ -497,6 +493,13 @@ onUnmounted(() => {
 <style scoped>
 .management-page {
   width: 100%;
+}
+.management-page .requests-heading {
+  margin-block: 0.75rem 1rem;
+}
+.management-page .requests-heading h1 {
+  margin-bottom: 0.25rem;
+  font-size: 1.5rem;
 }
 .management-table-wrap {
   width: 100%;

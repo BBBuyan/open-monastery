@@ -30,6 +30,8 @@ const editingBook = ref<Book>()
 const deletingBook = ref<Book>()
 const removingBookId = ref<number>()
 const removalError = ref('')
+const removalDialog = ref<HTMLDialogElement>()
+const pendingRemoval = ref<{ book: Book; category: Category }>()
 const creatingCategory = ref(false)
 const assignmentCategory = ref<Category>()
 const latestBook = ref<Book>()
@@ -55,8 +57,22 @@ const visibleCategories = computed(() =>
   ),
 )
 let controller: AbortController | undefined
+let noticeTimer: ReturnType<typeof setTimeout> | undefined
 let disposed = false
+function dismissNotice() {
+  clearTimeout(noticeTimer)
+  notice.value = ''
+}
+function pauseNotice() {
+  clearTimeout(noticeTimer)
+}
+function scheduleNotice() {
+  clearTimeout(noticeTimer)
+  if (notice.value) noticeTimer = setTimeout(dismissNotice, 6000)
+}
 function sync() {
+  removalDialog.value?.close()
+  pendingRemoval.value = undefined
   hash.value = location.hash
   creatingBook.value = false
   editingBook.value = undefined
@@ -89,6 +105,7 @@ async function load() {
 function changed(message = 'Category memberships updated.') {
   revision.value++
   notice.value = message
+  scheduleNotice()
   emit('changed')
 }
 function bookCreated(book: Book) {
@@ -100,14 +117,25 @@ function closeBookForm() {
   creatingBook.value = false
   editingBook.value = undefined
 }
+function editLatestBook() {
+  editingBook.value = latestBook.value
+  dismissNotice()
+}
 function bookUpdated(book: Book) {
   editingBook.value = undefined
   if (latestBook.value?.id === book.id) latestBook.value = book
   changed(`"${book.name}" updated.`)
 }
-async function removeFromCategory(book: Book) {
+function removeFromCategory(book: Book) {
   const category = selected.value
   if (!category || removingBookId.value !== undefined) return
+  pendingRemoval.value = { book, category }
+  removalError.value = ''
+  removalDialog.value?.showModal()
+}
+async function confirmRemoval() {
+  if (!pendingRemoval.value || removingBookId.value !== undefined) return
+  const { book, category } = pendingRemoval.value
   if (!canCreateBook(props.session, monasteryId)) {
     deny()
     return
@@ -121,7 +149,10 @@ async function removeFromCategory(book: Book) {
       book.id,
       props.session.accessToken,
     )
-    if (!disposed) changed(`"${book.name}" removed from "${category.name}".`)
+    if (!disposed) {
+      changed(`"${book.name}" removed from "${category.name}".`)
+      removalDialog.value?.close()
+    }
   } catch (failure) {
     if (disposed) return
     if (failure instanceof ApiError && failure.status === 401)
@@ -149,6 +180,8 @@ function categoryCreated(category: Category) {
   changed(`“${category.name}” created. You can now add books to it.`)
 }
 function deny() {
+  removalDialog.value?.close()
+  pendingRemoval.value = undefined
   forbidden.value = true
   creatingBook.value = false
   editingBook.value = undefined
@@ -165,6 +198,8 @@ onMounted(() => {
 })
 onUnmounted(() => {
   disposed = true
+  clearTimeout(noticeTimer)
+  removalDialog.value?.close()
   controller?.abort()
   window.removeEventListener('hashchange', sync)
 })
@@ -201,16 +236,6 @@ onUnmounted(() => {
         <button class="button secondary" @click="load">Try again</button>
       </div>
       <template v-if="monastery && !loading && !error">
-        <div v-if="notice" class="management-notice" role="status">
-          <span>{{ notice }}</span>
-          <button
-            v-if="latestBook && tab === 'books'"
-            class="button secondary"
-            @click="editingBook = latestBook"
-          >
-            Edit {{ latestBook.name }}
-          </button>
-        </div>
         <template v-if="tab === 'books'">
           <div class="management-section-heading">
             <h2>Books</h2>
@@ -277,7 +302,6 @@ onUnmounted(() => {
                 :category-id="selected.id"
                 :revision="revision"
                 :removing-book-id="removingBookId"
-                :removal-error="removalError"
                 @remove-from-category="removeFromCategory"
               />
             </section>
@@ -293,6 +317,51 @@ onUnmounted(() => {
             <p>Create a category, then add books from your monastery.</p>
           </div>
         </template>
+        <dialog
+          ref="removalDialog"
+          class="catalog-dialog"
+          aria-labelledby="remove-category-book-title"
+          aria-describedby="remove-category-book-description"
+          @cancel="
+            removingBookId !== undefined ? $event.preventDefault() : undefined
+          "
+          @close="pendingRemoval = undefined"
+        >
+          <form
+            :aria-busy="removingBookId !== undefined"
+            @submit.prevent="confirmRemoval"
+          >
+            <h2 id="remove-category-book-title">Remove book from category?</h2>
+            <p id="remove-category-book-description">
+              Remove "{{ pendingRemoval?.book.name }}" from "{{
+                pendingRemoval?.category.name
+              }}"? The book will remain in your monastery's catalog.
+            </p>
+            <p v-if="removalError" role="alert">{{ removalError }}</p>
+            <div class="catalog-dialog-actions">
+              <button
+                type="button"
+                class="button secondary"
+                :disabled="removingBookId !== undefined"
+                autofocus
+                @click="removalDialog?.close()"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                class="button danger"
+                :disabled="removingBookId !== undefined || !pendingRemoval"
+              >
+                {{
+                  removingBookId !== undefined
+                    ? 'Removing…'
+                    : 'Remove from category'
+                }}
+              </button>
+            </div>
+          </form>
+        </dialog>
         <BookFormDialog
           v-if="creatingBook || editingBook"
           :key="editingBook?.id ?? 'create'"
@@ -338,5 +407,52 @@ onUnmounted(() => {
         />
       </template>
     </template>
+    <div
+      class="management-toast-region"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+    >
+      <Transition name="management-toast">
+        <div
+          v-if="notice"
+          class="management-toast"
+          @mouseenter="pauseNotice"
+          @mouseleave="scheduleNotice"
+          @focusin="pauseNotice"
+          @focusout="scheduleNotice"
+        >
+          <div class="management-toast-content">
+            <p>{{ notice }}</p>
+            <button
+              v-if="latestBook && tab === 'books'"
+              class="button secondary"
+              @click="editLatestBook"
+            >
+              Edit {{ latestBook.name }}
+            </button>
+          </div>
+          <button
+            type="button"
+            class="management-toast-dismiss"
+            aria-label="Dismiss notification"
+            @click="dismissNotice"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              aria-hidden="true"
+            >
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+      </Transition>
+    </div>
   </section>
 </template>
