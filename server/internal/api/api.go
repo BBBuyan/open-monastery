@@ -63,6 +63,7 @@ func addCategory(
 	authCategories := authAPI.Group("/monasteries/:id/categories",
 		withProblemDetails(middlewares.RequireRole(enums.Manager)))
 	authCategories.POST("", withProblemDetails(categoryHandler.AddCategory))
+	authCategories.DELETE("/:categoryId", withProblemDetails(categoryHandler.DeleteCategory))
 	authCategories.POST("/:categoryId/books", withProblemDetails(categoryHandler.AddBook))
 	authCategories.DELETE("/:categoryId/books/:bookId", withProblemDetails(categoryHandler.RemoveBook))
 }

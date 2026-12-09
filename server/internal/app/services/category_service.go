@@ -25,6 +25,23 @@ func (s *CategoryService) GetCategory(
 	return s.repo.FindById(ctx, monasteryId, id)
 }
 
+func (s *CategoryService) DeleteCategory(
+	ctx context.Context,
+	monasteryID, categoryID int64,
+	actor appmodels.Actor,
+) error {
+	if actor.Role != enums.Manager {
+		return apperr.NewForbidden("forbidden")
+	}
+	if actor.MonasteryId == nil || *actor.MonasteryId != monasteryID {
+		return apperr.NewForbidden("monastery.forbidden")
+	}
+	if monasteryID <= 0 || categoryID <= 0 {
+		return apperr.NewBadRequest("category.invalid_id", nil)
+	}
+	return s.repo.Delete(ctx, monasteryID, categoryID)
+}
+
 func (s *CategoryService) GetCategories(
 	ctx context.Context,
 	monasteryId int64,

@@ -22,6 +22,40 @@ func NewCategoryRepo(db *sql.DB) *CategoryRepository {
 	return &CategoryRepository{db: db}
 }
 
+func (r *CategoryRepository) Delete(ctx context.Context, monasteryID, categoryID int64) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin delete category: %w", err)
+	}
+	defer tx.Rollback()
+
+	var id int64
+	err = tx.QueryRowContext(ctx,
+		`SELECT id FROM category WHERE monastery_id = ? AND id = ? FOR UPDATE`,
+		monasteryID, categoryID,
+	).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return apperr.NewNotFound("category not found", nil)
+	}
+	if err != nil {
+		return fmt.Errorf("find category to delete: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM category_book WHERE category_id = ?`, categoryID,
+	); err != nil {
+		return translateWriteError("delete category book assignments", err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM category WHERE monastery_id = ? AND id = ?`, monasteryID, categoryID,
+	); err != nil {
+		return translateWriteError("delete category", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit delete category: %w", err)
+	}
+	return nil
+}
+
 func (r *CategoryRepository) GetBooksByCategoryId(
 	ctx context.Context,
 	monasteryID, categoryId int64,

@@ -23,6 +23,41 @@ func NewCategoryController(service *services.CategoryService) *CategoryControlle
 	return &CategoryController{categoryService: service}
 }
 
+// DeleteCategory deletes a category and its book assignments, retaining the books.
+//
+//	@Summary		Delete a category
+//	@Description	Requires the Manager role for this monastery. Removes category assignments without deleting books.
+//	@Tags			categories
+//	@Security		BearerAuth
+//	@Produce		application/problem+json
+//	@Param			id			path	int	true	"Monastery ID"
+//	@Param			categoryId	path	int	true	"Category ID"
+//	@Success		204	"Category deleted"
+//	@Failure		400	{object}	apimodels.ProblemDetails
+//	@Failure		401	{object}	apimodels.ProblemDetails
+//	@Failure		403	{object}	apimodels.ProblemDetails
+//	@Failure		404	{object}	apimodels.ProblemDetails
+//	@Failure		422	{object}	apimodels.ProblemDetails
+//	@Failure		500	{object}	apimodels.ProblemDetails
+//	@Router			/monasteries/{id}/categories/{categoryId} [delete]
+func (h *CategoryController) DeleteCategory(c *gin.Context) error {
+	var uri dtos.CategoryURI
+	if err := c.ShouldBindUri(&uri); err != nil {
+		return apperr.NewBadRequest("invalid.uri", err)
+	}
+	actor, err := middlewares.AuthenticatedActor(c)
+	if err != nil {
+		return err
+	}
+	if err := h.categoryService.DeleteCategory(
+		c.Request.Context(), uri.MonasteryId, uri.CategoryId, *actor,
+	); err != nil {
+		return err
+	}
+	c.Status(http.StatusNoContent)
+	return nil
+}
+
 // GetCategories lists the categories in the specified monastery.
 //
 //	@Summary	Get categories
