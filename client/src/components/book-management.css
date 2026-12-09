@@ -53,6 +53,51 @@
   padding: 0.5rem 0.8rem;
   font-size: 0.875rem;
 }
+.management-toolbar {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.management-toolbar .management-search {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.management-toolbar-actions {
+  flex-shrink: 0;
+}
+.management-toolbar .button {
+  height: 42px;
+  min-height: 42px;
+  padding: 0 0.75rem;
+  font-size: 0.875rem;
+}
+.management-toolbar .management-search input {
+  height: 42px;
+  min-height: 42px;
+  padding: 0 0.75rem;
+}
+.management-toolbar .management-add-button {
+  width: 42px;
+  padding: 0;
+  flex-shrink: 0;
+}
+.management-category-toolbar {
+  margin-bottom: 1rem;
+}
+.management-list-status {
+  min-height: 1.5em;
+  margin: 0.35rem 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.book-management-table .management-book-details {
+  width: 48%;
+  min-width: 180px;
+  max-width: 0;
+  overflow-wrap: anywhere;
+}
 .management-toast-region {
   position: fixed;
   right: max(1rem, env(safe-area-inset-right));
@@ -160,6 +205,26 @@
   color: var(--muted);
   font-size: 0.875rem;
 }
+.book-management-table tbody tr {
+  height: 4.5rem;
+}
+.book-management-table.has-category-column tbody tr {
+  height: 8.5rem;
+}
+.management-book-details strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.management-book-price {
+  white-space: nowrap;
+}
+.management-book-categories {
+  width: 30%;
+  min-width: 140px;
+  max-width: 0;
+}
 .book-management-table small,
 .assignment-choice small {
   display: block;
@@ -168,15 +233,33 @@
 }
 .category-tags {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 0.4rem;
 }
 .category-tag {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   background: var(--grouped);
   border: 1px solid var(--line);
   border-radius: 2rem;
   padding: 0.25rem 0.6rem;
   font-size: 0.8125rem;
+}
+.category-expand-button {
+  padding: 0.25rem 0.4rem;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.category-expand-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 .management-muted {
   color: var(--muted);

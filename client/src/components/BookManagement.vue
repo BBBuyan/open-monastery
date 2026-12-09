@@ -35,6 +35,7 @@ const pendingRemoval = ref<{ book: Book; category: Category }>()
 const creatingCategory = ref(false)
 const assignmentCategory = ref<Category>()
 const latestBook = ref<Book>()
+const bookList = ref<InstanceType<typeof ManagementBooks>>()
 const notice = ref('')
 const revision = ref(0)
 const hash = ref(location.hash)
@@ -102,8 +103,8 @@ async function load() {
     if (controller === request) loading.value = false
   }
 }
-function changed(message = 'Category memberships updated.') {
-  revision.value++
+function changed(message = 'Category memberships updated.', refresh = true) {
+  if (refresh) revision.value++
   notice.value = message
   scheduleNotice()
   emit('changed')
@@ -124,7 +125,8 @@ function editLatestBook() {
 function bookUpdated(book: Book) {
   editingBook.value = undefined
   if (latestBook.value?.id === book.id) latestBook.value = book
-  changed(`"${book.name}" updated.`)
+  bookList.value?.updateBook(book)
+  changed(`"${book.name}" updated.`, false)
 }
 function removeFromCategory(book: Book) {
   const category = selected.value
@@ -150,7 +152,11 @@ async function confirmRemoval() {
       props.session.accessToken,
     )
     if (!disposed) {
-      changed(`"${book.name}" removed from "${category.name}".`)
+      if (selectedId.value === category.id) bookList.value?.removeBook(book.id)
+      changed(
+        `"${book.name}" removed from "${category.name}".`,
+        selectedId.value !== category.id,
+      )
       removalDialog.value?.close()
     }
   } catch (failure) {
@@ -167,7 +173,8 @@ async function confirmRemoval() {
 function bookDeleted(book: Book) {
   deletingBook.value = undefined
   if (latestBook.value?.id === book.id) latestBook.value = undefined
-  changed(`"${book.name}" deleted.`)
+  bookList.value?.removeBook(book.id)
+  changed(`"${book.name}" deleted.`, false)
 }
 function bookUnavailable() {
   latestBook.value = undefined
@@ -237,35 +244,71 @@ onUnmounted(() => {
       </div>
       <template v-if="monastery && !loading && !error">
         <template v-if="tab === 'books'">
-          <div class="management-section-heading">
-            <h2>Books</h2>
-            <button class="button primary" @click="creatingBook = true">
-              Create book
-            </button>
-          </div>
           <ManagementBooks
+            ref="bookList"
             :monastery-id="monasteryId"
             :access-token="session.accessToken"
             :revision="revision"
             @edit="editingBook = $event"
             @delete="deletingBook = $event"
-          />
+          >
+            <template #actions>
+              <button
+                type="button"
+                class="button primary management-add-button"
+                aria-label="Create book"
+                title="Create book"
+                @click="creatingBook = true"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="20"
+                  height="20"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </button>
+            </template>
+          </ManagementBooks>
         </template>
         <template v-else>
-          <div class="management-section-heading">
-            <h2>Categories</h2>
-            <button class="button primary" @click="creatingCategory = true">
-              Create category
+          <div class="management-toolbar management-category-toolbar">
+            <label class="management-search"
+              >Search categories<input
+                v-model="categoryQuery"
+                type="search"
+                placeholder="Category name"
+            /></label>
+            <button
+              type="button"
+              class="button primary management-add-button"
+              aria-label="Create category"
+              title="Create category"
+              @click="creatingCategory = true"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="20"
+                height="20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
             </button>
           </div>
           <div v-if="categories.length" class="management-category-layout">
             <aside class="management-category-sidebar" aria-label="Categories">
-              <label class="management-search"
-                >Search categories<input
-                  v-model="categoryQuery"
-                  type="search"
-                  placeholder="Category name"
-              /></label>
               <nav
                 class="management-category-list"
                 aria-label="Choose a category"
@@ -288,22 +331,26 @@ onUnmounted(() => {
               class="management-category-content"
             >
               <div class="management-section-heading">
-                <h3>{{ selected.name }}</h3>
-                <button
-                  class="button primary"
-                  @click="assignmentCategory = selected"
-                >
-                  Add books
-                </button>
+                <h2>{{ selected.name }}</h2>
               </div>
               <ManagementBooks
+                ref="bookList"
                 :monastery-id="monasteryId"
                 :access-token="session.accessToken"
                 :category-id="selected.id"
                 :revision="revision"
                 :removing-book-id="removingBookId"
                 @remove-from-category="removeFromCategory"
-              />
+              >
+                <template #actions>
+                  <button
+                    class="button primary"
+                    @click="assignmentCategory = selected"
+                  >
+                    Add books
+                  </button>
+                </template>
+              </ManagementBooks>
             </section>
             <div v-else class="state-panel">
               <h3>

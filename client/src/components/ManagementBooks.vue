@@ -19,6 +19,13 @@ const emit = defineEmits<{
 }>()
 const query = ref('')
 const searching = ref(false)
+const expandedCategories = ref(new Set<number>())
+const visibleCategoryCount = 2
+function toggleCategories(bookId: number) {
+  if (expandedCategories.value.has(bookId))
+    expandedCategories.value.delete(bookId)
+  else expandedCategories.value.add(bookId)
+}
 const { books, loading, error, hasMore, loadMore, reset, dispose } =
   createCatalog((options) =>
     getManagerBooks(props.monasteryId, props.accessToken, {
@@ -35,9 +42,20 @@ watch(
     () => props.revision,
     query,
   ],
-  () => {
+  (values, previous) => {
     clearTimeout(timer)
-    void reset(query.value, false)
+    const scopeChanged =
+      previous.length > 0 &&
+      values.slice(0, 3).some((value, i) => value !== previous[i])
+    const searchChanged = values[4] !== previous[4]
+    if (scopeChanged || searchChanged) expandedCategories.value.clear()
+    void reset(
+      query.value,
+      false,
+      props.categoryId,
+      !scopeChanged,
+      !scopeChanged && !searchChanged,
+    )
     searching.value = true
     timer = setTimeout(() => {
       searching.value = false
@@ -46,6 +64,25 @@ watch(
   },
   { immediate: true },
 )
+function updateBook(book: Book) {
+  const search = query.value.trim().toLocaleLowerCase()
+  books.value = books.value.flatMap((current) => {
+    if (current.id !== book.id) return [current]
+    if (
+      search &&
+      !`${book.name} ${book.description}`.toLocaleLowerCase().includes(search)
+    )
+      return []
+    return [{ ...current, ...book }]
+  })
+  if (!books.value.length && hasMore.value) void loadMore()
+}
+function removeBook(bookId: number) {
+  expandedCategories.value.delete(bookId)
+  books.value = books.value.filter((book) => book.id !== bookId)
+  if (!books.value.length && hasMore.value) void loadMore()
+}
+defineExpose({ updateBook, removeBook })
 onUnmounted(() => {
   clearTimeout(timer)
   dispose()
@@ -54,15 +91,28 @@ onUnmounted(() => {
 
 <template>
   <div class="management-books">
-    <label class="management-search"
-      >Search books
-      <input
-        v-model="query"
-        type="search"
-        placeholder="Search by name or description"
-      />
-    </label>
-    <p v-if="loading || searching" role="status">Loading books…</p>
+    <div class="management-toolbar">
+      <label class="management-search"
+        >Search books
+        <input
+          v-model="query"
+          type="search"
+          placeholder="Search by name or description"
+        />
+      </label>
+      <div v-if="$slots.actions" class="management-toolbar-actions">
+        <slot name="actions" />
+      </div>
+    </div>
+    <p class="management-list-status" role="status">
+      {{
+        loading || searching
+          ? books.length
+            ? 'Updating books…'
+            : 'Loading books…'
+          : '\u00a0'
+      }}
+    </p>
     <p v-if="removalError" role="alert">{{ removalError }}</p>
     <div v-if="error" role="alert" class="state-panel">
       <p>Books could not be loaded.</p>
@@ -70,8 +120,15 @@ onUnmounted(() => {
         Try again
       </button>
     </div>
-    <div v-if="books.length" class="book-table-wrap" :aria-busy="loading">
-      <table class="book-management-table">
+    <div
+      v-if="books.length"
+      class="book-table-wrap"
+      :aria-busy="loading || searching"
+    >
+      <table
+        class="book-management-table"
+        :class="{ 'has-category-column': !categoryId }"
+      >
         <caption class="visually-hidden">
           Books and category memberships
         </caption>
@@ -79,28 +136,49 @@ onUnmounted(() => {
           <tr>
             <th scope="col">Book</th>
             <th scope="col">Price</th>
-            <th scope="col">Categories</th>
+            <th v-if="!categoryId" scope="col">Categories</th>
             <th scope="col">Actions</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="book in books" :key="book.id">
-            <td>
-              <strong lang="mn">{{ book.name }}</strong
-              ><small>Book #{{ book.id }}</small>
+            <td class="management-book-details">
+              <strong lang="mn" :title="book.name">{{ book.name }}</strong>
             </td>
-            <td>{{ formatPrice(book.price) }}</td>
-            <td>
+            <td class="management-book-price">{{ formatPrice(book.price) }}</td>
+            <td v-if="!categoryId" class="management-book-categories">
               <span v-if="!book.categories.length" class="management-muted"
                 >Uncategorized</span
               >
-              <div v-else class="category-tags">
+              <div
+                v-else
+                :id="`book-categories-${book.id}`"
+                class="category-tags"
+              >
                 <span
-                  v-for="category in book.categories"
+                  v-for="category in expandedCategories.has(book.id)
+                    ? book.categories
+                    : book.categories.slice(0, visibleCategoryCount)"
                   :key="category.id"
                   class="category-tag"
+                  :title="category.name"
                   >{{ category.name }}</span
                 >
+                <button
+                  v-if="book.categories.length > visibleCategoryCount"
+                  type="button"
+                  class="category-expand-button"
+                  :aria-expanded="expandedCategories.has(book.id)"
+                  :aria-controls="`book-categories-${book.id}`"
+                  :aria-label="`${expandedCategories.has(book.id) ? 'Show fewer' : 'Show all'} categories for ${book.name}`"
+                  @click="toggleCategories(book.id)"
+                >
+                  {{
+                    expandedCategories.has(book.id)
+                      ? 'See less'
+                      : `See more (${book.categories.length - visibleCategoryCount})`
+                  }}
+                </button>
               </div>
             </td>
             <td>
@@ -110,6 +188,7 @@ onUnmounted(() => {
                   class="button secondary management-icon-button"
                   :aria-label="`Edit ${book.name}`"
                   title="Edit book"
+                  :disabled="loading || searching"
                   @click="emit('edit', book)"
                 >
                   <svg
@@ -136,6 +215,7 @@ onUnmounted(() => {
                   class="button secondary danger-link management-icon-button"
                   :aria-label="`Delete ${book.name}`"
                   title="Delete book"
+                  :disabled="loading || searching"
                   @click="emit('delete', book)"
                 >
                   <svg
@@ -161,7 +241,9 @@ onUnmounted(() => {
                   class="button secondary management-icon-button"
                   :aria-label="`Remove ${book.name} from this category`"
                   title="Remove from category"
-                  :disabled="removingBookId !== undefined"
+                  :disabled="
+                    removingBookId !== undefined || loading || searching
+                  "
                   :aria-busy="removingBookId === book.id"
                   @click="emit('removeFromCategory', book)"
                 >
@@ -208,7 +290,7 @@ onUnmounted(() => {
     <button
       v-if="hasMore && books.length"
       class="button secondary"
-      :disabled="loading"
+      :disabled="loading || searching"
       @click="loadMore"
     >
       {{ loading ? 'Loading…' : 'Load more books' }}

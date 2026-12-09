@@ -21,6 +21,8 @@ export function createCatalog<T extends { id: number }>(
   let categoryId: number | undefined
   let generation = 0
   let controller: AbortController | undefined
+  let replacing = false
+  let replacementCount = 0
 
   async function loadMore() {
     if (loading.value || !hasMore.value) return
@@ -30,33 +32,44 @@ export function createCatalog<T extends { id: number }>(
     loading.value = true
     error.value = false
     try {
-      const page = await fetchPage({
-        cursor,
-        query,
-        categoryId,
-        signal: request.signal,
-      })
-      if (current !== generation || request.signal.aborted) return
-      if (
-        page.pagination.hasMore &&
-        (!page.data.length ||
-          typeof page.pagination.nextCursor !== 'string' ||
-          !page.pagination.nextCursor.length ||
-          page.pagination.nextCursor === cursor)
-      ) {
-        throw new Error('The catalog cursor did not advance.')
-      }
-      const existing = new Set(books.value.map((book) => book.id))
+      let nextCursor = cursor
+      let more = true
+      const fetched: T[] = []
+      do {
+        const page = await fetchPage({
+          cursor: nextCursor,
+          query,
+          categoryId,
+          signal: request.signal,
+        })
+        if (current !== generation || request.signal.aborted) return
+        if (
+          page.pagination.hasMore &&
+          (!page.data.length ||
+            typeof page.pagination.nextCursor !== 'string' ||
+            !page.pagination.nextCursor.length ||
+            page.pagination.nextCursor === nextCursor)
+        ) {
+          throw new Error('The catalog cursor did not advance.')
+        }
+        fetched.push(...page.data)
+        nextCursor = page.pagination.nextCursor ?? undefined
+        more = page.pagination.hasMore
+      } while (replacing && more && fetched.length < replacementCount)
+      const previous = replacing ? [] : books.value
+      const existing = new Set(previous.map((book) => book.id))
       books.value = [
-        ...books.value,
-        ...page.data.filter((book) => {
+        ...previous,
+        ...fetched.filter((book) => {
           if (existing.has(book.id)) return false
           existing.add(book.id)
           return true
         }),
       ]
-      cursor = page.pagination.nextCursor ?? undefined
-      hasMore.value = page.pagination.hasMore
+      cursor = nextCursor
+      hasMore.value = more
+      replacing = false
+      replacementCount = 0
     } catch {
       if (current === generation && !request.signal.aborted) error.value = true
     } finally {
@@ -70,12 +83,20 @@ export function createCatalog<T extends { id: number }>(
     loading.value = false
   }
 
-  function reset(search = '', autoLoad = true, category?: number) {
+  function reset(
+    search = '',
+    autoLoad = true,
+    category?: number,
+    keepRows = false,
+    keepPageCount = false,
+  ) {
     dispose()
     query = search.trim()
     categoryId = category
     cursor = undefined
-    books.value = []
+    replacing = true
+    replacementCount = keepPageCount ? books.value.length : 0
+    if (!keepRows) books.value = []
     error.value = false
     hasMore.value = true
     return autoLoad ? loadMore() : Promise.resolve()
