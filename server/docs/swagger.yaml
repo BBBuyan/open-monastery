@@ -473,10 +473,13 @@ paths:
         in: query
         name: q
         type: string
-      - description: Filter books by category ID
+      - collectionFormat: multi
+        description: Match any selected category (repeat parameter for multiple IDs)
         in: query
+        items:
+          type: integer
         name: category_id
-        type: integer
+        type: array
       produces:
       - application/json
       - application/problem+json

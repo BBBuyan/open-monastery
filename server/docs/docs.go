@@ -219,8 +219,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
-                        "type": "integer",
-                        "description": "Filter books by category ID",
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Match any selected category (repeat parameter for multiple IDs)",
                         "name": "category_id",
                         "in": "query"
                     }

@@ -23,7 +23,7 @@ func (s *ManagerService) GetBooks(
 	ctx context.Context,
 	actor appmodels.Actor,
 	opts appmodels.ListOptions,
-	categoryID *int64,
+	categoryIDs []int64,
 ) (*appmodels.Paginated[*appmodels.BookWithCategories], error) {
 	monasteryID, err := s.monasteryID(actor)
 	if err != nil {
@@ -33,10 +33,15 @@ func (s *ManagerService) GetBooks(
 	if err != nil {
 		return nil, err
 	}
-	if categoryID != nil && *categoryID <= 0 {
-		return nil, apperr.NewBadRequest("category.invalid_id", nil)
+	if len(categoryIDs) > 100 {
+		return nil, apperr.NewBadRequest("category.too_many_filters", nil)
 	}
-	books, err := s.repo.GetBooks(ctx, monasteryID, opts, categoryID)
+	for _, categoryID := range categoryIDs {
+		if categoryID <= 0 {
+			return nil, apperr.NewBadRequest("category.invalid_id", nil)
+		}
+	}
+	books, err := s.repo.GetBooks(ctx, monasteryID, opts, categoryIDs)
 	if err != nil {
 		return nil, err
 	}

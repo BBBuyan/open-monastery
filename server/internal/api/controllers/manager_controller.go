@@ -32,7 +32,7 @@ func NewManagerController(service *services.ManagerService) *ManagerController {
 //	@Param			limit	query		int		false	"Page size (default 20, capped at 100)"
 //	@Param			cursor	query		string	false	"Next cursor from the previous page"
 //	@Param			q		query		string	false	"Search book name or description"
-//	@Param			category_id	query	int	false	"Filter books by category ID"
+//	@Param			category_id	query	[]int	false	"Match any selected category (repeat parameter for multiple IDs)" collectionFormat(multi)
 //	@Success		200		{object}	appmodels.Paginated[dtos.ManagerBookResponse]
 //	@Failure		400		{object}	apimodels.ProblemDetails
 //	@Failure		401		{object}	apimodels.ProblemDetails
@@ -49,12 +49,12 @@ func (h *ManagerController) GetBooks(c *gin.Context) error {
 		return err
 	}
 	var query struct {
-		CategoryId *int64 `form:"category_id" binding:"omitempty,min=1"`
+		CategoryIds []int64 `form:"category_id" binding:"max=100,dive,min=1"`
 	}
 	if err := c.ShouldBindQuery(&query); err != nil {
 		return apperr.NewBadRequest("invalid.query", err)
 	}
-	page, err := h.service.GetBooks(c.Request.Context(), *actor, opts, query.CategoryId)
+	page, err := h.service.GetBooks(c.Request.Context(), *actor, opts, query.CategoryIds)
 	if err != nil {
 		return err
 	}

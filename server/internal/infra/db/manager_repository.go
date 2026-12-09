@@ -29,18 +29,22 @@ func (r *ManagerRepository) GetBooks(
 	ctx context.Context,
 	monasteryID int64,
 	opts appmodels.ListOptions,
-	categoryID *int64,
+	categoryIDs []int64,
 ) ([]*appmodels.BookWithCategories, error) {
 	query := `SELECT id, name, description, price, monastery_id, created_by, created_at
 		FROM book WHERE monastery_id = ? AND id > ?`
 	args := []any{monasteryID, opts.AfterId}
-	if categoryID != nil {
+	if len(categoryIDs) > 0 {
+		categoryPlaceholders := make([]string, len(categoryIDs))
+		for i, categoryID := range categoryIDs {
+			categoryPlaceholders[i] = "?"
+			args = append(args, categoryID)
+		}
 		query += ` AND EXISTS (
 			SELECT 1 FROM category_book cb
 			JOIN category c ON c.id = cb.category_id AND c.monastery_id = book.monastery_id
-			WHERE cb.book_id = book.id AND c.id = ?
+			WHERE cb.book_id = book.id AND c.id IN (` + strings.Join(categoryPlaceholders, ",") + `)
 		)`
-		args = append(args, *categoryID)
 	}
 	if opts.Search != "" {
 		query += ` AND (LOCATE(?, name) > 0 OR LOCATE(?, description) > 0)`
