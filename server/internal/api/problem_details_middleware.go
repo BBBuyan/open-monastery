@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -13,11 +14,17 @@ import (
 
 const internalServerErrorTitle = "internal server error"
 const validationErrorTitle = "validation.error"
+const statusClientClosedRequest = 499
 
 func withProblemDetails(handle func(*gin.Context) error) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		err := handle(c)
 		if err == nil || c.Writer.Written() {
+			return
+		}
+		if errors.Is(err, context.Canceled) {
+			// Record cancellation separately without an internal error or problem body.
+			c.AbortWithStatus(statusClientClosedRequest)
 			return
 		}
 
