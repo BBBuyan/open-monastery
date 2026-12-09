@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import {
   ApiError,
   getCategories,
@@ -7,13 +7,14 @@ import {
   removeBookFromCategory,
   type Book,
   type Category,
+  type ManagerBook,
   type Monastery,
 } from '../api'
 import { canCreateBook, type Session } from '../session'
 import BookFormDialog from './BookFormDialog.vue'
 import DeleteBookDialog from './DeleteBookDialog.vue'
 import CreateCategoryDialog from './CreateCategoryDialog.vue'
-import CategoryAssignmentDialog from './CategoryAssignmentDialog.vue'
+import BookCategoryAssignmentDialog from './BookCategoryAssignmentDialog.vue'
 import ManagementBooks from './ManagementBooks.vue'
 import './book-management.css'
 
@@ -31,32 +32,13 @@ const deletingBook = ref<Book>()
 const removingBookId = ref<number>()
 const removalError = ref('')
 const removalDialog = ref<HTMLDialogElement>()
-const pendingRemoval = ref<{ book: Book; category: Category }>()
+const pendingRemoval = ref<{ book: ManagerBook; category: Category }>()
 const creatingCategory = ref(false)
-const assignmentCategory = ref<Category>()
+const assignmentBook = ref<ManagerBook>()
 const latestBook = ref<Book>()
 const bookList = ref<InstanceType<typeof ManagementBooks>>()
 const notice = ref('')
 const revision = ref(0)
-const hash = ref(location.hash)
-const tab = computed(() =>
-  hash.value.startsWith('#book-management/categories') ? 'categories' : 'books',
-)
-const selectedId = computed(() => {
-  const match = /^#book-management\/categories\/(\d+)$/.exec(hash.value)
-  return match ? Number(match[1]) : undefined
-})
-const selected = computed(() =>
-  categories.value.find((c) => c.id === selectedId.value),
-)
-const categoryQuery = ref('')
-const visibleCategories = computed(() =>
-  categories.value.filter((c) =>
-    c.name
-      .toLocaleLowerCase()
-      .includes(categoryQuery.value.trim().toLocaleLowerCase()),
-  ),
-)
 let controller: AbortController | undefined
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 let disposed = false
@@ -70,17 +52,6 @@ function pauseNotice() {
 function scheduleNotice() {
   clearTimeout(noticeTimer)
   if (notice.value) noticeTimer = setTimeout(dismissNotice, 6000)
-}
-function sync() {
-  removalDialog.value?.close()
-  pendingRemoval.value = undefined
-  hash.value = location.hash
-  creatingBook.value = false
-  editingBook.value = undefined
-  deletingBook.value = undefined
-  creatingCategory.value = false
-  assignmentCategory.value = undefined
-  removalError.value = ''
 }
 async function load() {
   controller?.abort()
@@ -128,9 +99,8 @@ function bookUpdated(book: Book) {
   bookList.value?.updateBook(book)
   changed(`"${book.name}" updated.`, false)
 }
-function removeFromCategory(book: Book) {
-  const category = selected.value
-  if (!category || removingBookId.value !== undefined) return
+function removeFromCategory(book: ManagerBook, category: Category) {
+  if (removingBookId.value !== undefined) return
   pendingRemoval.value = { book, category }
   removalError.value = ''
   removalDialog.value?.showModal()
@@ -152,11 +122,11 @@ async function confirmRemoval() {
       props.session.accessToken,
     )
     if (!disposed) {
-      if (selectedId.value === category.id) bookList.value?.removeBook(book.id)
-      changed(
-        `"${book.name}" removed from "${category.name}".`,
-        selectedId.value !== category.id,
+      bookList.value?.updateCategories(
+        book.id,
+        book.categories.filter((item) => item.id !== category.id),
       )
+      changed(`"${book.name}" removed from "${category.name}".`, false)
       removalDialog.value?.close()
     }
   } catch (failure) {
@@ -164,7 +134,7 @@ async function confirmRemoval() {
     if (failure instanceof ApiError && failure.status === 401)
       emit('sessionExpired')
     else if (failure instanceof ApiError && failure.status === 403) deny()
-    else if (selectedId.value === category.id)
+    else
       removalError.value = `"${book.name}" could not be removed from this category. Please try again.`
   } finally {
     if (!disposed) removingBookId.value = undefined
@@ -183,7 +153,6 @@ function bookUnavailable() {
 function categoryCreated(category: Category) {
   creatingCategory.value = false
   categories.value = [...categories.value, category]
-  location.hash = `#book-management/categories/${category.id}`
   changed(`“${category.name}” created. You can now add books to it.`)
 }
 function deny() {
@@ -194,13 +163,19 @@ function deny() {
   editingBook.value = undefined
   deletingBook.value = undefined
   creatingCategory.value = false
-  assignmentCategory.value = undefined
+  assignmentBook.value = undefined
+}
+function categoriesAssigned(assigned: Category[]) {
+  const book = assignmentBook.value
+  if (!book) return
+  bookList.value?.updateCategories(book.id, assigned)
+  assignmentBook.value = { ...book, categories: assigned }
+  changed(`Categories updated for "${book.name}".`, false)
 }
 function closeAssignment() {
-  assignmentCategory.value = undefined
+  assignmentBook.value = undefined
 }
 onMounted(() => {
-  window.addEventListener('hashchange', sync)
   void load()
 })
 onUnmounted(() => {
@@ -208,7 +183,6 @@ onUnmounted(() => {
   clearTimeout(noticeTimer)
   removalDialog.value?.close()
   controller?.abort()
-  window.removeEventListener('hashchange', sync)
 })
 </script>
 
@@ -225,72 +199,32 @@ onUnmounted(() => {
       <p>You no longer have permission to manage this monastery.</p>
     </div>
     <template v-else>
-      <nav class="management-tabs" aria-label="Book management sections">
-        <a
-          href="#book-management"
-          :aria-current="tab === 'books' ? 'page' : undefined"
-          >Books</a
-        >
-        <a
-          href="#book-management/categories"
-          :aria-current="tab === 'categories' ? 'page' : undefined"
-          >Categories</a
-        >
-      </nav>
       <p v-if="loading" role="status">Loading monastery and categories…</p>
       <div v-if="error" class="state-panel" role="alert">
         <p>{{ error }}</p>
         <button class="button secondary" @click="load">Try again</button>
       </div>
       <template v-if="monastery && !loading && !error">
-        <template v-if="tab === 'books'">
-          <ManagementBooks
-            ref="bookList"
-            :monastery-id="monasteryId"
-            :access-token="session.accessToken"
-            :revision="revision"
-            @edit="editingBook = $event"
-            @delete="deletingBook = $event"
-          >
-            <template #actions>
-              <button
-                type="button"
-                class="button primary management-add-button"
-                aria-label="Create book"
-                title="Create book"
-                @click="creatingBook = true"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  width="20"
-                  height="20"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.75"
-                  stroke-linecap="round"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <path d="M12 5v14M5 12h14" />
-                </svg>
-              </button>
-            </template>
-          </ManagementBooks>
-        </template>
-        <template v-else>
-          <div class="management-toolbar management-category-toolbar">
-            <label class="management-search"
-              >Search categories<input
-                v-model="categoryQuery"
-                type="search"
-                placeholder="Category name"
-            /></label>
+        <ManagementBooks
+          ref="bookList"
+          :monastery-id="monasteryId"
+          :access-token="session.accessToken"
+          :categories="categories"
+          :revision="revision"
+          :removing-book-id="removingBookId"
+          @edit="editingBook = $event"
+          @delete="deletingBook = $event"
+          @assign-categories="assignmentBook = $event"
+          @create-category="creatingCategory = true"
+          @remove-from-category="removeFromCategory"
+        >
+          <template #actions>
             <button
               type="button"
               class="button primary management-add-button"
-              aria-label="Create category"
-              title="Create category"
-              @click="creatingCategory = true"
+              aria-label="Create book"
+              title="Create book"
+              @click="creatingBook = true"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -301,69 +235,12 @@ onUnmounted(() => {
                 stroke-width="1.75"
                 stroke-linecap="round"
                 aria-hidden="true"
-                focusable="false"
               >
                 <path d="M12 5v14M5 12h14" />
               </svg>
             </button>
-          </div>
-          <div v-if="categories.length" class="management-category-layout">
-            <aside class="management-category-sidebar" aria-label="Categories">
-              <nav
-                class="management-category-list"
-                aria-label="Choose a category"
-              >
-                <a
-                  v-for="category in visibleCategories"
-                  :key="category.id"
-                  :href="`#book-management/categories/${category.id}`"
-                  :aria-current="
-                    selectedId === category.id ? 'page' : undefined
-                  "
-                  >{{ category.name }}</a
-                >
-              </nav>
-              <p v-if="!visibleCategories.length">No matching categories.</p>
-            </aside>
-            <section
-              v-if="selected"
-              :aria-label="selected.name"
-              class="management-category-content"
-            >
-              <div class="management-section-heading">
-                <h2>{{ selected.name }}</h2>
-              </div>
-              <ManagementBooks
-                ref="bookList"
-                :monastery-id="monasteryId"
-                :access-token="session.accessToken"
-                :category-id="selected.id"
-                :revision="revision"
-                :removing-book-id="removingBookId"
-                @remove-from-category="removeFromCategory"
-              >
-                <template #actions>
-                  <button
-                    class="button primary"
-                    @click="assignmentCategory = selected"
-                  >
-                    Add books
-                  </button>
-                </template>
-              </ManagementBooks>
-            </section>
-            <div v-else class="state-panel">
-              <h3>
-                {{ selectedId ? 'Category unavailable' : 'Choose a category' }}
-              </h3>
-              <p>Select a category to view its books and add more.</p>
-            </div>
-          </div>
-          <div v-else class="state-panel">
-            <h3>No categories yet</h3>
-            <p>Create a category, then add books from your monastery.</p>
-          </div>
-        </template>
+          </template>
+        </ManagementBooks>
         <dialog
           ref="removalDialog"
           class="catalog-dialog"
@@ -442,13 +319,15 @@ onUnmounted(() => {
           @session-expired="emit('sessionExpired')"
           @forbidden="deny"
         />
-        <CategoryAssignmentDialog
-          v-if="assignmentCategory"
+        <BookCategoryAssignmentDialog
+          v-if="assignmentBook"
           :session="session"
           :monastery-id="monasteryId"
-          :category="assignmentCategory"
+          :book="assignmentBook"
+          :categories="categories"
           @close="closeAssignment"
-          @changed="changed()"
+          @updated="categoriesAssigned"
+          @create-category="creatingCategory = true"
           @session-expired="emit('sessionExpired')"
           @forbidden="deny"
         />
@@ -472,7 +351,7 @@ onUnmounted(() => {
           <div class="management-toast-content">
             <p>{{ notice }}</p>
             <button
-              v-if="latestBook && tab === 'books'"
+              v-if="latestBook"
               class="button secondary"
               @click="editLatestBook"
             >

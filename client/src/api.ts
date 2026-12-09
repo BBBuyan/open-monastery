@@ -93,11 +93,14 @@ export async function createBook(
   book: CreateBookRequest,
   accessToken: string,
 ) {
-  const payload = await request<BookResponse>(`/monasteries/${monasteryId}/books`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify(book),
-  })
+  const payload = await request<BookResponse>(
+    `/monasteries/${monasteryId}/books`,
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(book),
+    },
+  )
   return bookFromResponse(payload, monasteryId)
 }
 
@@ -395,13 +398,18 @@ export async function getBooks(
 export async function getManagerBooks(
   monasteryId: number,
   accessToken: string,
-  options: BookListOptions & { categoryId?: number } = {},
+  options: BookListOptions & {
+    categoryId?: number
+    categoryIds?: number[]
+  } = {},
 ): Promise<Paginated<ManagerBook>> {
   const params = new URLSearchParams({ limit: String(options.limit ?? 20) })
   if (options.cursor !== undefined) params.set('cursor', options.cursor)
   if (options.query?.trim()) params.set('q', options.query.trim())
-  if (options.categoryId !== undefined)
-    params.set('category_id', String(options.categoryId))
+  const categoryIds =
+    options.categoryIds ??
+    (options.categoryId === undefined ? [] : [options.categoryId])
+  for (const id of categoryIds) params.append('category_id', String(id))
   const page = await request<Paginated<ManagerBookResponse>>(
     `/manager/books?${params}`,
     {
@@ -437,8 +445,8 @@ export async function getManagerBooks(
       }
       const categories = categoriesFromResponse(value.categories, monasteryId)
       if (
-        options.categoryId !== undefined &&
-        !categories.some((category) => category.id === options.categoryId)
+        categoryIds.length > 0 &&
+        !categories.some((category) => categoryIds.includes(category.id))
       ) {
         throw new Error(
           'The server returned a book outside the selected category.',

@@ -1,23 +1,41 @@
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from 'vue'
-import { getManagerBooks, type Book } from '../api'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import {
+  getManagerBooks,
+  type Book,
+  type Category,
+  type ManagerBook,
+} from '../api'
+import CategoryMultiSelect from './CategoryMultiSelect.vue'
 import { createCatalog } from '../catalog'
 import { formatPrice } from '../money'
 
 const props = defineProps<{
   monasteryId: number
   accessToken: string
-  categoryId?: number
+  categories: Category[]
   revision: number
   removingBookId?: number
-  removalError?: string
 }>()
 const emit = defineEmits<{
   edit: [book: Book]
   delete: [book: Book]
-  removeFromCategory: [book: Book]
+  removeFromCategory: [book: ManagerBook, category: Category]
+  assignCategories: [book: ManagerBook]
+  createCategory: []
 }>()
 const query = ref('')
+const selectedCategoryIds = ref<number[]>([])
+const selectedCategories = computed(() =>
+  props.categories.filter((category) =>
+    selectedCategoryIds.value.includes(category.id),
+  ),
+)
+function removeFilter(id: number) {
+  selectedCategoryIds.value = selectedCategoryIds.value.filter(
+    (categoryId) => categoryId !== id,
+  )
+}
 const searching = ref(false)
 const expandedCategories = ref(new Set<number>())
 const visibleCategoryCount = 2
@@ -30,7 +48,7 @@ const { books, loading, error, hasMore, loadMore, reset, dispose } =
   createCatalog((options) =>
     getManagerBooks(props.monasteryId, props.accessToken, {
       ...options,
-      categoryId: props.categoryId,
+      categoryIds: selectedCategoryIds.value,
     }),
   )
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -38,7 +56,7 @@ watch(
   [
     () => props.monasteryId,
     () => props.accessToken,
-    () => props.categoryId,
+    () => selectedCategoryIds.value.join(','),
     () => props.revision,
     query,
   ],
@@ -46,15 +64,17 @@ watch(
     clearTimeout(timer)
     const scopeChanged =
       previous.length > 0 &&
-      values.slice(0, 3).some((value, i) => value !== previous[i])
+      values.slice(0, 2).some((value, i) => value !== previous[i])
+    const categoriesChanged = values[2] !== previous[2]
     const searchChanged = values[4] !== previous[4]
-    if (scopeChanged || searchChanged) expandedCategories.value.clear()
+    if (scopeChanged || searchChanged || categoriesChanged)
+      expandedCategories.value.clear()
     void reset(
       query.value,
       false,
-      props.categoryId,
+      undefined,
       !scopeChanged,
-      !scopeChanged && !searchChanged,
+      !scopeChanged && !searchChanged && !categoriesChanged,
     )
     searching.value = true
     timer = setTimeout(() => {
@@ -82,7 +102,21 @@ function removeBook(bookId: number) {
   books.value = books.value.filter((book) => book.id !== bookId)
   if (!books.value.length && hasMore.value) void loadMore()
 }
-defineExpose({ updateBook, removeBook })
+function updateCategories(bookId: number, assigned: Category[]) {
+  books.value = books.value.flatMap((book) => {
+    if (book.id !== bookId) return [book]
+    if (
+      selectedCategoryIds.value.length &&
+      !assigned.some((category) =>
+        selectedCategoryIds.value.includes(category.id),
+      )
+    )
+      return []
+    return [{ ...book, categories: assigned }]
+  })
+  if (!books.value.length && hasMore.value) void loadMore()
+}
+defineExpose({ updateBook, removeBook, updateCategories })
 onUnmounted(() => {
   clearTimeout(timer)
   dispose()
@@ -92,17 +126,63 @@ onUnmounted(() => {
 <template>
   <div class="management-books">
     <div class="management-toolbar">
-      <label class="management-search"
-        >Search books
+      <label class="management-search">
+        <span class="visually-hidden">Search books</span>
         <input
           v-model="query"
           type="search"
           placeholder="Search by name or description"
         />
       </label>
+      <CategoryMultiSelect
+        v-model="selectedCategoryIds"
+        :categories="categories"
+        @create="emit('createCategory')"
+      />
       <div v-if="$slots.actions" class="management-toolbar-actions">
         <slot name="actions" />
       </div>
+    </div>
+    <div
+      v-if="selectedCategories.length"
+      class="management-filter-chips"
+      aria-label="Selected category filters"
+    >
+      <span
+        v-for="category in selectedCategories"
+        :key="category.id"
+        class="category-tag management-filter-chip"
+      >
+        <button
+          type="button"
+          class="category-chip-remove"
+          :aria-label="`Remove ${category.name} filter`"
+          @click="removeFilter(category.id)"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.75"
+            stroke-linecap="round"
+            aria-hidden="true"
+          >
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
+        <span class="category-chip-name" :title="category.name">{{
+          category.name
+        }}</span>
+      </span>
+      <button
+        type="button"
+        class="category-expand-button"
+        @click="selectedCategoryIds = []"
+      >
+        Clear all
+      </button>
     </div>
     <p class="management-list-status" role="status">
       {{
@@ -113,7 +193,6 @@ onUnmounted(() => {
           : '\u00a0'
       }}
     </p>
-    <p v-if="removalError" role="alert">{{ removalError }}</p>
     <div v-if="error" role="alert" class="state-panel">
       <p>Books could not be loaded.</p>
       <button class="button secondary" :disabled="loading" @click="loadMore">
@@ -125,10 +204,7 @@ onUnmounted(() => {
       class="book-table-wrap"
       :aria-busy="loading || searching"
     >
-      <table
-        class="book-management-table"
-        :class="{ 'has-category-column': !categoryId }"
-      >
+      <table class="book-management-table has-category-column">
         <caption class="visually-hidden">
           Books and category memberships
         </caption>
@@ -136,7 +212,7 @@ onUnmounted(() => {
           <tr>
             <th scope="col">Book</th>
             <th scope="col">Price</th>
-            <th v-if="!categoryId" scope="col">Categories</th>
+            <th scope="col">Categories</th>
             <th scope="col">Actions</th>
           </tr>
         </thead>
@@ -146,45 +222,92 @@ onUnmounted(() => {
               <strong lang="mn" :title="book.name">{{ book.name }}</strong>
             </td>
             <td class="management-book-price">{{ formatPrice(book.price) }}</td>
-            <td v-if="!categoryId" class="management-book-categories">
-              <span v-if="!book.categories.length" class="management-muted"
-                >Uncategorized</span
-              >
-              <div
-                v-else
-                :id="`book-categories-${book.id}`"
-                class="category-tags"
-              >
-                <span
-                  v-for="category in expandedCategories.has(book.id)
-                    ? book.categories
-                    : book.categories.slice(0, visibleCategoryCount)"
-                  :key="category.id"
-                  class="category-tag"
-                  :title="category.name"
-                  >{{ category.name }}</span
+            <td class="management-book-categories">
+              <div class="management-category-cell-content">
+                <span v-if="!book.categories.length" class="management-muted"
+                  >Uncategorized</span
                 >
+                <div
+                  v-else
+                  :id="`book-categories-${book.id}`"
+                  class="category-tags"
+                >
+                  <span
+                    v-for="category in expandedCategories.has(book.id)
+                      ? book.categories
+                      : book.categories.slice(0, visibleCategoryCount)"
+                    :key="category.id"
+                    class="category-tag"
+                    :title="category.name"
+                    ><button
+                      type="button"
+                      class="category-chip-remove"
+                      :aria-label="`Remove ${book.name} from ${category.name}`"
+                      :disabled="
+                        removingBookId !== undefined || loading || searching
+                      "
+                      @click="emit('removeFromCategory', book, category)"
+                    >
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="14"
+                        height="14"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.75"
+                        stroke-linecap="round"
+                        aria-hidden="true"
+                      >
+                        <path d="m6 6 12 12M18 6 6 18" />
+                      </svg></button
+                    ><span class="category-chip-name">{{
+                      category.name
+                    }}</span></span
+                  >
+                  <button
+                    v-if="book.categories.length > visibleCategoryCount"
+                    type="button"
+                    class="category-expand-button"
+                    :aria-expanded="expandedCategories.has(book.id)"
+                    :aria-controls="`book-categories-${book.id}`"
+                    :aria-label="`${expandedCategories.has(book.id) ? 'Show fewer' : 'Show all'} categories for ${book.name}`"
+                    @click="toggleCategories(book.id)"
+                  >
+                    {{
+                      expandedCategories.has(book.id)
+                        ? 'See less'
+                        : `See more (${book.categories.length - visibleCategoryCount})`
+                    }}
+                  </button>
+                </div>
                 <button
-                  v-if="book.categories.length > visibleCategoryCount"
                   type="button"
-                  class="category-expand-button"
-                  :aria-expanded="expandedCategories.has(book.id)"
-                  :aria-controls="`book-categories-${book.id}`"
-                  :aria-label="`${expandedCategories.has(book.id) ? 'Show fewer' : 'Show all'} categories for ${book.name}`"
-                  @click="toggleCategories(book.id)"
+                  class="button secondary management-assign-button"
+                  :aria-label="`Assign categories to ${book.name}`"
+                  title="Assign categories"
+                  :disabled="
+                    loading || searching || removingBookId !== undefined
+                  "
+                  @click="emit('assignCategories', book)"
                 >
-                  {{
-                    expandedCategories.has(book.id)
-                      ? 'See less'
-                      : `See more (${book.categories.length - visibleCategoryCount})`
-                  }}
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
                 </button>
               </div>
             </td>
             <td>
               <div class="management-book-actions">
                 <button
-                  v-if="!categoryId"
                   class="button secondary management-icon-button"
                   :aria-label="`Edit ${book.name}`"
                   title="Edit book"
@@ -211,7 +334,6 @@ onUnmounted(() => {
                   </svg>
                 </button>
                 <button
-                  v-if="!categoryId"
                   class="button secondary danger-link management-icon-button"
                   :aria-label="`Delete ${book.name}`"
                   title="Delete book"
@@ -236,31 +358,6 @@ onUnmounted(() => {
                     />
                   </svg>
                 </button>
-                <button
-                  v-else
-                  class="button secondary management-icon-button"
-                  :aria-label="`Remove ${book.name} from this category`"
-                  title="Remove from category"
-                  :disabled="
-                    removingBookId !== undefined || loading || searching
-                  "
-                  :aria-busy="removingBookId === book.id"
-                  @click="emit('removeFromCategory', book)"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="20"
-                    height="20"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.75"
-                    stroke-linecap="round"
-                    aria-hidden="true"
-                    focusable="false"
-                  >
-                    <path d="m6 6 12 12M18 6 6 18" />
-                  </svg>
-                </button>
               </div>
             </td>
           </tr>
@@ -272,8 +369,8 @@ onUnmounted(() => {
         {{
           query.trim()
             ? 'No matching books'
-            : categoryId
-              ? 'No books in this category'
+            : selectedCategoryIds.length
+              ? 'No matching books'
               : 'No books yet'
         }}
       </h3>
@@ -281,8 +378,8 @@ onUnmounted(() => {
         {{
           query.trim()
             ? 'Try another search.'
-            : categoryId
-              ? 'Use Add books to choose books from your monastery.'
+            : selectedCategoryIds.length
+              ? 'Try other categories or clear the selected filters.'
               : 'Create your first book to start your catalog.'
         }}
       </p>
