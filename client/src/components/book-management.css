@@ -30,18 +30,19 @@
   flex-shrink: 0;
 }
 .management-toolbar .button {
-  height: 42px;
-  min-height: 42px;
+  height: 46px;
+  min-height: 46px;
   padding: 0 0.75rem;
   font-size: 0.875rem;
 }
 .management-toolbar .management-search input {
-  height: 42px;
-  min-height: 42px;
+  height: 46px;
+  min-height: 46px;
   padding: 0 0.75rem;
+  font-size: 0.9375rem;
 }
 .management-toolbar .management-add-button {
-  width: 42px;
+  width: 46px;
   padding: 0;
   flex-shrink: 0;
 }
@@ -171,6 +172,7 @@
   height: 8.5rem;
 }
 .management-book-details strong {
+  font-size: 1.125rem;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -228,6 +230,11 @@
   background: transparent;
   color: var(--muted);
 }
+.category-chip-remove svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+}
 .category-chip-remove:hover:not(:disabled) {
   background: var(--surface);
   color: var(--content);
@@ -249,10 +256,10 @@
   min-width: 160px;
 }
 .management-category-filter .category-trigger {
-  height: 42px;
-  min-height: 42px;
+  height: 46px;
+  min-height: 46px;
   padding: 0 0.75rem;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
 }
 .management-category-menu {
   display: flex;
